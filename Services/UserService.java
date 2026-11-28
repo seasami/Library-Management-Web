@@ -1,29 +1,30 @@
 package Services;
 
-import Model.Users;
-import Repositories.UsersRepository;
+import Repositories.UserRepository;
 
 import java.sql.SQLException;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
-public class UsersService {
+import Models.User;
+
+public class UserService {
     private static final String ACTIVE = "active";
     private static final String RESTRICTED = "restricted";
     private static final String LOCKED = "locked";
 
-    private final UsersRepository repository;
+    private final UserRepository repository;
 
-    public UsersService() {
-        this(new UsersRepository());
+    public UserService() {
+        this(new UserRepository());
     }
 
-    public UsersService(UsersRepository repository) {
+    public UserService(UserRepository repository) {
         this.repository = Objects.requireNonNull(repository, "repository không được null");
     }
 
-    public Optional<Users> findById(String userId) {
+    public Optional<User> findById(String userId) {
         ServiceValidator.requireText(userId, "userId", 30);
         try {
             return repository.findById(userId);
@@ -33,7 +34,7 @@ public class UsersService {
         }
     }
 
-    public List<Users> findAll() {
+    public List<User> findAll() {
         try {
             return repository.findAll();
         } catch (SQLException exception) {
@@ -42,7 +43,7 @@ public class UsersService {
         }
     }
 
-    public void create(Users user) {
+    public void create(User user) {
         validateForCreate(user);
         try {
             repository.insert(user);
@@ -51,7 +52,7 @@ public class UsersService {
         }
     }
 
-    public void update(Users user) {
+    public void update(User user) {
         validateForUpdate(user);
         try {
             repository.update(user);
@@ -70,7 +71,7 @@ public class UsersService {
         }
     }
 
-    static void validateForCreate(Users user) {
+    static void validateForCreate(User user) {
         Objects.requireNonNull(user, "user không được null");
         validateUser(user);
         if (user.getStatus() == null) {
@@ -79,13 +80,13 @@ public class UsersService {
         validateUserStatus(user.getStatus());
     }
 
-    static void validateForUpdate(Users user) {
+    static void validateForUpdate(User user) {
         Objects.requireNonNull(user, "user không được null");
         validateUser(user);
         validateUserStatus(user.getStatus());
     }
 
-    private static void validateUser(Users user) {
+    private static void validateUser(User user) {
         ServiceValidator.requireText(user.getUserId(), "userId", 30);
         ServiceValidator.requireText(user.getRoleId(), "roleId", 30);
         ServiceValidator.requireText(user.getUsername(), "username", 50);

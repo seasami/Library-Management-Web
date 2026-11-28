@@ -1,28 +1,30 @@
 package Services;
 
-import Model.BookCopies;
-import Repositories.BookCopiesRepository;
+import Repositories.BookCopyRepository;
 
 import java.sql.SQLException;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 
-public class BookCopiesService {
+import Models.BookCopy;
+
+public class BookCopyService {
     private static final String AVAILABLE = "available";
     private static final String MAINTENANCE = "maintenance";
     private static final String RETIRED = "retired";
 
-    private final BookCopiesRepository repository;
+    private final BookCopyRepository repository;
 
-    public BookCopiesService() {
-        this(new BookCopiesRepository());
+    public BookCopyService() {
+        this(new BookCopyRepository());
     }
 
-    public BookCopiesService(BookCopiesRepository repository) {
+    public BookCopyService(BookCopyRepository repository) {
         this.repository = Objects.requireNonNull(repository, "repository không được null");
     }
 
-    public Optional<BookCopies> findById(String copyId) {
+    public Optional<BookCopy> findById(String copyId) {
         ServiceValidator.requireText(copyId, "copyId", 5);
         try {
             return repository.findById(copyId);
@@ -32,7 +34,32 @@ public class BookCopiesService {
         }
     }
 
-    public void create(BookCopies bookCopy) {
+    public void create(BookCopy bookCopy) {
+        addCopy(bookCopy);
+    }
+
+    public void addCopyForBook(String bookId) {
+        ServiceValidator.requireText(bookId, "bookId", 20);
+        try {
+            String copyId = String.format(
+                    Locale.ROOT, "CP%03d", repository.getNextCopyIdSequence());
+            String copyCode = "LIB-" + bookId + "-"
+                    + String.format(
+                            Locale.ROOT, "%03d",
+                            repository.getNextCopyCodeSequence(bookId));
+
+            BookCopy bookCopy = new BookCopy();
+            bookCopy.setCopyId(copyId);
+            bookCopy.setBookId(bookId);
+            bookCopy.setCopyCode(copyCode);
+            addCopy(bookCopy);
+        } catch (SQLException exception) {
+            throw new IllegalStateException(
+                    "Không thể tạo mã cho bản sao của tựa sách: " + bookId, exception);
+        }
+    }
+
+    public void addCopy(BookCopy bookCopy) {
         Objects.requireNonNull(bookCopy, "bookCopy không được null");
         ServiceValidator.requireText(bookCopy.getCopyId(), "copyId", 5);
         ServiceValidator.requireText(bookCopy.getBookId(), "bookId", 20);
@@ -46,11 +73,13 @@ public class BookCopiesService {
             repository.insert(bookCopy);
             System.out.println("Tạo bản sao sách thành công với Copy ID: " + bookCopy.getCopyId());
         } catch (SQLException exception) {
-            System.out.println("Lỗi khi tạo bản sao sách " + bookCopy.getCopyId() + ": " + exception.getMessage());
+            throw new IllegalStateException(
+                    "Không thể tạo bản sao sách với Copy ID: " + bookCopy.getCopyId(),
+                    exception);
         }
     }
 
-    public void update(BookCopies bookCopy) {
+    public void update(BookCopy bookCopy) {
         Objects.requireNonNull(bookCopy, "bookCopy không được null");
         try {
             if (!repository.findById(bookCopy.getCopyId()).isPresent()) {
@@ -64,6 +93,7 @@ public class BookCopiesService {
         ServiceValidator.requireText(bookCopy.getBookId(), "bookId", 20);
         ServiceValidator.requireText(bookCopy.getCopyCode(), "copyCode", 50);
         validateCopyStatus(bookCopy.getCopyStatus());
+        
         try {
             repository.update(bookCopy);
             System.out.println("Cập nhật bản sao sách thành công với Copy ID: " + bookCopy.getCopyId());
@@ -76,7 +106,8 @@ public class BookCopiesService {
         ServiceValidator.requireText(copyId, "copyId", 5);
         try {
             if (!repository.findById(copyId).isPresent()) {
-                throw new IllegalArgumentException("Bản sao sách không tồn tại.");
+                System.out.println("Không tìm thấy bản sao sách với Copy ID: " + copyId);
+                return;
             }
             repository.deleteById(copyId);
             System.out.println("Xóa bản sao sách thành công với Copy ID: " + copyId);
@@ -89,4 +120,4 @@ public class BookCopiesService {
         ServiceValidator.oneOf(
                 status, "copyStatus", AVAILABLE, MAINTENANCE, RETIRED);
     }
-}   
+}

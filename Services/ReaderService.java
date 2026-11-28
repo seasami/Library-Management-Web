@@ -1,24 +1,25 @@
 package Services;
 
-import Model.Readers;
 import Repositories.ReaderRepository;
 
 import java.sql.SQLException;
 import java.util.Objects;
 import java.util.Optional;
 
-public class ReadersService {
+import Models.Reader;
+
+public class ReaderService {
     private final ReaderRepository repository;
 
-    public ReadersService() {
+    public ReaderService() {
         this(new ReaderRepository());
     }
 
-    public ReadersService(ReaderRepository repository) {
+    public ReaderService(ReaderRepository repository) {
         this.repository = Objects.requireNonNull(repository, "repository không được null");
     }
 
-    public Optional<Readers> findById(String userId) {
+    public Optional<Reader> findById(String userId) {
         ServiceValidator.requireText(userId, "userId", 30);
         try {
             return repository.findById(userId);
@@ -28,18 +29,19 @@ public class ReadersService {
         }
     }
 
-    public void create(Readers reader) {
-        UsersService.validateForCreate(reader);
+    public void create(Reader reader) {
+        UserService.validateForCreate(reader);
         validateReader(reader);
         try {
             repository.insert(reader);
         } catch (SQLException exception) {
-            System.err.println("Lỗi khi tạo độc giả với ID: " + exception.getMessage());
+            throw new IllegalStateException(
+                    "Không thể tạo độc giả với ID: " + reader.getUserId(), exception);
         }
     }
 
-    public void update(Readers reader) {
-        UsersService.validateForUpdate(reader);
+    public void update(Reader reader) {
+        UserService.validateForUpdate(reader);
         validateReader(reader);
         try {
             repository.update(reader);
@@ -57,7 +59,7 @@ public class ReadersService {
         }
     }
 
-    private static void validateReader(Readers reader) {
+    private static void validateReader(Reader reader) {
         ServiceValidator.requireText(reader.getCitizenId(), "citizenId", 12);
         ServiceValidator.digitsWithLeadingZero(reader.getCitizenId(), "citizenId", 12);
     }

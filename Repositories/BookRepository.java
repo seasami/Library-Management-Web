@@ -1,16 +1,50 @@
 package Repositories;
 
-import Model.Books;
-
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 
-public class BooksRepository {
-    public Optional<Books> findById(String bookId) throws SQLException {
+import Models.Book;
+
+public class BookRepository {
+    public List<Book> all() throws SQLException {
+        String sql = "SELECT book_id, title, category_id, secondary_category_id, "
+                + "publisher_id, publication_year, min_reader_age, status, description, "
+                + "created_at, updated_at FROM books ORDER BY book_id";
+        List<Book> books = new ArrayList<>();
+
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql);
+             ResultSet resultSet = statement.executeQuery()) {
+            while (resultSet.next()) {
+                books.add(mapBook(resultSet));
+            }
+        }
+        return books;
+    }
+
+    public Optional<Book> findByTitle(String title) throws SQLException {
+        String sql = "SELECT book_id, title, category_id, secondary_category_id, "
+                + "publisher_id, publication_year, min_reader_age, status, description, "
+                + "created_at, updated_at FROM books WHERE title = ?";
+
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, title);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                return resultSet.next()
+                        ? Optional.of(mapBook(resultSet))
+                        : Optional.empty();
+            }
+        }
+    }
+
+    public Optional<Book> findById(String bookId) throws SQLException {
         String sql = "SELECT book_id, title, category_id, secondary_category_id, "
                 + "publisher_id, publication_year, "
                 + "min_reader_age, status, description, created_at, updated_at "
@@ -27,7 +61,7 @@ public class BooksRepository {
         }
     }
 
-    public void insert(Books book) throws SQLException {
+    public void insert(Book book) throws SQLException {
         String sql = "INSERT INTO books (book_id, title, category_id, secondary_category_id, "
                 + "publisher_id, "
                 + "publication_year, min_reader_age, status, description) "
@@ -41,7 +75,7 @@ public class BooksRepository {
         }
     }
 
-    public boolean update(Books book) throws SQLException {
+    public boolean update(Book book) throws SQLException {
         String sql = "UPDATE books SET title = ?, category_id = ?, "
                 + "secondary_category_id = ?, publisher_id = ?, publication_year = ?, "
                 + "min_reader_age = ?, status = ?, description = ? "
@@ -78,7 +112,7 @@ public class BooksRepository {
         }
     }
 
-    private static void bindBook(PreparedStatement statement, Books book) throws SQLException {
+    private static void bindBook(PreparedStatement statement, Book book) throws SQLException {
         statement.setString(1, book.getBookId());
         statement.setString(2, book.getTitle());
         statement.setString(3, book.getCategoryId());
@@ -99,8 +133,8 @@ public class BooksRepository {
         }
     }
 
-    private static Books mapBook(ResultSet resultSet) throws SQLException {
-        Books book = new Books();
+    private static Book mapBook(ResultSet resultSet) throws SQLException {
+        Book book = new Book();
         book.setBookId(resultSet.getString("book_id"));
         book.setTitle(resultSet.getString("title"));
         book.setCategoryId(resultSet.getString("category_id"));
@@ -124,7 +158,7 @@ public class BooksRepository {
         return book;
     }
 
-    private static void setGeneratedTimestamps(Connection connection, Books book)
+    private static void setGeneratedTimestamps(Connection connection, Book book)
             throws SQLException {
         String sql = "SELECT created_at, updated_at FROM books WHERE book_id = ?";
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
