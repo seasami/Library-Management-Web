@@ -176,7 +176,7 @@ ENGINE = InnoDB;
 
 CREATE TABLE IF NOT EXISTS `quan_ly_thu_vien`.`books` (
   `book_id` VARCHAR(20) NOT NULL,
-  `title` VARCHAR(255) NOT NULL,
+  `title` VARCHAR(255) NOT NULL UNIQUE,
   `category_id` VARCHAR(10) NULL DEFAULT NULL,
   `secondary_category_id` VARCHAR(10) NULL DEFAULT NULL,
   `publisher_id` VARCHAR(50) NULL DEFAULT NULL,
@@ -187,6 +187,7 @@ CREATE TABLE IF NOT EXISTS `quan_ly_thu_vien`.`books` (
   `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`book_id`),
+  UNIQUE INDEX `uq_books_title` (`title`),
   INDEX `fk_books_category` (`category_id`),
   INDEX `fk_books_secondary_category` (`secondary_category_id`),
   INDEX `fk_books_publisher` (`publisher_id`),
@@ -206,6 +207,22 @@ CREATE TABLE IF NOT EXISTS `quan_ly_thu_vien`.`books` (
     CHECK (`secondary_category_id` IS NULL OR
       (`category_id` IS NOT NULL AND `secondary_category_id` <> `category_id`)))
 ENGINE = InnoDB;
+
+SET @books_title_unique_exists = (
+  SELECT COUNT(*)
+  FROM information_schema.statistics
+  WHERE table_schema = DATABASE()
+    AND table_name = 'books'
+    AND index_name = 'uq_books_title'
+);
+SET @books_title_unique_sql = IF(
+  @books_title_unique_exists = 0,
+  'ALTER TABLE `books` ADD UNIQUE INDEX `uq_books_title` (`title`)',
+  'SELECT 1'
+);
+PREPARE books_title_unique_stmt FROM @books_title_unique_sql;
+EXECUTE books_title_unique_stmt;
+DEALLOCATE PREPARE books_title_unique_stmt;
 
 
 CREATE TABLE IF NOT EXISTS `quan_ly_thu_vien`.`book_authors` (
@@ -243,23 +260,59 @@ ENGINE = InnoDB;
 CREATE TABLE IF NOT EXISTS `quan_ly_thu_vien`.`borrow_slips` (
   `slip_id` VARCHAR(30) NOT NULL,
   `reader_id` VARCHAR(30) NOT NULL,
-  `created_by` VARCHAR(30) NULL DEFAULT NULL,
+  `created_by` VARCHAR(30) NULL DEFAULT NULL COMMENT 'auto or librarian user_id',
   `borrowed_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `slip_status` ENUM('open', 'completed', 'cancelled') NOT NULL DEFAULT 'open',
   `note` VARCHAR(500) NULL DEFAULT NULL,
   PRIMARY KEY (`slip_id`),
-  INDEX `fk_slips_creator` (`created_by`),
+  INDEX `idx_slips_creator` (`created_by`),
   INDEX `idx_slips_reader_date` (`reader_id`, `borrowed_at`),
   INDEX `idx_slips_status` (`slip_status`),
-  CONSTRAINT `fk_slips_creator`
-    FOREIGN KEY (`created_by`)
-    REFERENCES `quan_ly_thu_vien`.`librarians` (`user_id`)
-    ON DELETE SET NULL,
   CONSTRAINT `fk_slips_reader`
     FOREIGN KEY (`reader_id`)
     REFERENCES `quan_ly_thu_vien`.`readers` (`user_id`)
     ON DELETE RESTRICT)
 ENGINE = InnoDB;
+
+SET @slips_creator_fk_exists = (
+  SELECT COUNT(*)
+  FROM information_schema.table_constraints
+  WHERE table_schema = DATABASE()
+    AND table_name = 'borrow_slips'
+    AND constraint_name = 'fk_slips_creator'
+    AND constraint_type = 'FOREIGN KEY'
+);
+SET @slips_creator_fk_sql = IF(
+  @slips_creator_fk_exists > 0,
+  'ALTER TABLE `borrow_slips` DROP FOREIGN KEY `fk_slips_creator`',
+  'SELECT 1'
+);
+PREPARE slips_creator_fk_stmt FROM @slips_creator_fk_sql;
+EXECUTE slips_creator_fk_stmt;
+DEALLOCATE PREPARE slips_creator_fk_stmt;
+
+SET @slips_old_creator_index_exists = (
+  SELECT COUNT(*)
+  FROM information_schema.statistics
+  WHERE table_schema = DATABASE()
+    AND table_name = 'borrow_slips'
+    AND index_name = 'fk_slips_creator'
+);
+SET @slips_new_creator_index_exists = (
+  SELECT COUNT(*)
+  FROM information_schema.statistics
+  WHERE table_schema = DATABASE()
+    AND table_name = 'borrow_slips'
+    AND index_name = 'idx_slips_creator'
+);
+SET @slips_creator_index_sql = IF(
+  @slips_old_creator_index_exists > 0 AND @slips_new_creator_index_exists = 0,
+  'ALTER TABLE `borrow_slips` RENAME INDEX `fk_slips_creator` TO `idx_slips_creator`',
+  'SELECT 1'
+);
+PREPARE slips_creator_index_stmt FROM @slips_creator_index_sql;
+EXECUTE slips_creator_index_stmt;
+DEALLOCATE PREPARE slips_creator_index_stmt;
 
 
 CREATE TABLE IF NOT EXISTS `quan_ly_thu_vien`.`borrow_details` (

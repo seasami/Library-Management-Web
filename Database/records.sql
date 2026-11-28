@@ -137,6 +137,7 @@ INSERT INTO `publishers` (`publisher_id`, `publisher_name`) VALUES
 ('P009', 'NXB Tong Hop TP.HCM'),
 ('P010', 'Oxford University Press');
 
+-- Each title is unique; additional physical copies belong in `book_copies`.
 INSERT INTO `books`
 (`book_id`, `title`, `category_id`, `secondary_category_id`, `publisher_id`, `publication_year`, `min_reader_age`, `status`, `description`)
 VALUES
