@@ -74,7 +74,7 @@ public class ReaderRepository {
         }
     }
 
-    public boolean update(Reader reader) throws SQLException {
+    public void update(Reader reader) throws SQLException {
         String updateReaderSql = "UPDATE readers SET date_of_birth = ?, citizen_id = ? "
                 + "WHERE user_id = ?";
         try (Connection connection = DatabaseConnection.getConnection()) {
@@ -82,7 +82,7 @@ public class ReaderRepository {
             try {
                 if (!readerExists(connection, reader.getUserId())) {
                     connection.rollback();
-                    return false;
+                    throw new SQLException("Reader ID không tồn tại: " + reader.getUserId());
                 }
 
                 String updateUserSql = "UPDATE users SET role_id = ?, username = ?, email = ?, "
@@ -100,7 +100,6 @@ public class ReaderRepository {
                     statement.executeUpdate();
                 }
                 connection.commit();
-                return true;
             } catch (SQLException exception) {
                 rollback(connection, exception);
                 throw exception;
@@ -108,14 +107,19 @@ public class ReaderRepository {
         }
     }
 
-    public boolean deleteById(String userId) throws SQLException {
+    public void deleteById(String userId) throws SQLException {
+        try (Connection connection = DatabaseConnection.getConnection()) {
+            if (!readerExists(connection, userId)) {
+                throw new SQLException("Reader ID không tồn tại: " + userId);
+            }
+        }
         String sql = "DELETE FROM users WHERE user_id = ? AND EXISTS "
                 + "(SELECT 1 FROM readers WHERE readers.user_id = users.user_id)";
 
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setString(1, userId);
-            return statement.executeUpdate() > 0;
+            statement.executeUpdate();
         }
     }
 

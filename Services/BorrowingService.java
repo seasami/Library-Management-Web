@@ -72,7 +72,7 @@ public class BorrowingService {
             BorrowingRule rule = ruleRepository.findActiveByReaderType(readerType)
                     .orElseThrow(() -> new IllegalStateException(
                             "Không tìm thấy quy định mượn cho nhóm: " + readerType));
-            validateMinimumAge(reader, rule, copyId);
+            validateMinimumAge(reader, copyId);
 
             BorrowSlip slip = new BorrowSlip();
             slip.setSlipId(borrowRepository.getNextSlipId());
@@ -91,7 +91,7 @@ public class BorrowingService {
             return detail;
         } catch (SQLException exception) {
             throw new IllegalStateException(
-                    "Không thể tạo lượt mượn cho bản sao: " + copyId, exception);
+                    "Không thể tạo lượt mượn cho bản sao với ID: " + copyId, exception);
         }
     }
 
@@ -124,26 +124,24 @@ public class BorrowingService {
         }
     }
 
-    private void validateMinimumAge(
-            Reader reader, BorrowingRule rule, String copyId) throws SQLException {
+    private void validateMinimumAge(Reader reader, String copyId) throws SQLException {
         OptionalInt bookMinimumAge = borrowRepository.findMinimumAgeForCopy(copyId);
         if (bookMinimumAge.isEmpty()) {
             throw new IllegalArgumentException("Không tìm thấy bản sao: " + copyId);
         }
 
-        int requiredAge = Math.max(
-                bookMinimumAge.getAsInt(), rule.getMinAgeForRestrictedBooks());
+        int requiredAge = bookMinimumAge.getAsInt();
         if (requiredAge == 0) {
             return;
         }
         if (reader.getDob() == null) {
-            throw new IllegalStateException("Độc giả cần có ngày sinh để mượn sách giới hạn tuổi");
+            throw new IllegalStateException("Độc giả cần cập nhật ngày tháng năm sinh để mượn sách này.");
         }
 
         int readerAge = Period.between(reader.getDob(), LocalDate.now()).getYears();
         if (readerAge < requiredAge) {
             throw new IllegalStateException(
-                    "Độc giả chưa đủ tuổi tối thiểu để mượn sách này");
+                    "Độc giả chưa đủ tuổi để mượn sách này.");
         }
     }
 }

@@ -13,7 +13,7 @@ public class BorrowingRuleRepository {
     public Optional<BorrowingRule> findActiveByReaderType(String readerType)
             throws SQLException {
         String sql = "SELECT rule_id, rule_name, reader_type, max_books, loan_days, "
-                + "min_age_for_restricted_books, is_active, updated_by, updated_at "
+                + "is_active, updated_by, updated_at "
                 + "FROM borrowing_rules WHERE reader_type = ? AND is_active = 1";
 
         try (Connection connection = DatabaseConnection.getConnection();
@@ -30,8 +30,6 @@ public class BorrowingRuleRepository {
                 rule.setReaderType(resultSet.getString("reader_type"));
                 rule.setMaxBooks(resultSet.getInt("max_books"));
                 rule.setLoanDays(resultSet.getInt("loan_days"));
-                rule.setMinAgeForRestrictedBooks(
-                        resultSet.getInt("min_age_for_restricted_books"));
                 rule.setIsActive(resultSet.getBoolean("is_active"));
                 rule.setUpdatedBy(resultSet.getString("updated_by"));
                 Timestamp updatedAt = resultSet.getTimestamp("updated_at");

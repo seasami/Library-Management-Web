@@ -75,7 +75,7 @@ public class BookRepository {
         }
     }
 
-    public boolean update(Book book) throws SQLException {
+    public void update(Book book) throws SQLException {
         String sql = "UPDATE books SET title = ?, category_id = ?, "
                 + "secondary_category_id = ?, publisher_id = ?, publication_year = ?, "
                 + "min_reader_age = ?, status = ?, description = ? "
@@ -83,7 +83,7 @@ public class BookRepository {
 
         try (Connection connection = DatabaseConnection.getConnection()) {
             if (!exists(connection, book.getBookId())) {
-                return false;
+                throw new SQLException("Book ID không tồn tại: " + book.getBookId());
             }
             try (PreparedStatement statement = connection.prepareStatement(sql)) {
                 statement.setString(1, book.getTitle());
@@ -97,18 +97,22 @@ public class BookRepository {
                 statement.setString(9, book.getBookId());
                 statement.executeUpdate();
                 setGeneratedTimestamps(connection, book);
-                return true;
             }
         }
     }
 
-    public boolean deleteById(String bookId) throws SQLException {
+    public void deleteById(String bookId) throws SQLException {
+        try (Connection connection = DatabaseConnection.getConnection()) {
+            if (!exists(connection, bookId)) {
+                throw new SQLException("Book ID không tồn tại: " + bookId);
+            }
+        }
         String sql = "DELETE FROM books WHERE book_id = ?";
 
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setString(1, bookId);
-            return statement.executeUpdate() > 0;
+            statement.executeUpdate();
         }
     }
 

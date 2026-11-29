@@ -111,29 +111,33 @@ public class UserRepository {
         }
     }
 
-    public boolean update(User user) throws SQLException {
+    public void update(User user) throws SQLException {
         String sql = "UPDATE users SET role_id = ?, username = ?, email = ?, password_hash = ?, "
                 + "full_name = ?, phone = ?, status = ? WHERE user_id = ?";
 
         try (Connection connection = DatabaseConnection.getConnection()) {
             if (!exists(connection, user.getUserId())) {
-                return false;
+                throw new SQLException("User ID không tồn tại: " + user.getUserId());
             }
             try (PreparedStatement statement = connection.prepareStatement(sql)) {
                 bindUserUpdate(statement, user);
                 statement.executeUpdate();
-                return true;
             }
         }
     }
 
-    public boolean deleteById(String userId) throws SQLException {
+    public void deleteById(String userId) throws SQLException {
+        try (Connection connection = DatabaseConnection.getConnection()) {
+            if (!exists(connection, userId)) {
+                throw new SQLException("User ID không tồn tại: " + userId);
+            }
+        }
         String sql = "DELETE FROM users WHERE user_id = ?";
 
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setString(1, userId);
-            return statement.executeUpdate() > 0;
+            statement.executeUpdate();
         }
     }
 

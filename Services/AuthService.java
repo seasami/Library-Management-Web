@@ -30,7 +30,7 @@ public class AuthService {
     }
 
     public synchronized String registerReader(Reader reader, String password) {
-        Objects.requireNonNull(reader, "reader không được null");
+        Objects.requireNonNull(reader, "Object reader không được null");
         validatePassword(password);
 
         try {
@@ -111,9 +111,9 @@ public class AuthService {
         try {
             User latestUser = userRepository.findById(currentUser.getUserId())
                     .orElseThrow(() -> new IllegalStateException(
-                            "Tài khoản đăng nhập không còn tồn tại"));
+                            "Tài khoản đăng nhập không tồn tại"));
             if (!"active".equals(latestUser.getStatus())) {
-                throw new IllegalStateException("Tài khoản không ở trạng thái hoạt động");
+                throw new IllegalStateException("Tài khoản không hoạt động");
             }
             String latestRoleName = userRepository.findRoleNameById(latestUser.getRoleId())
                     .orElseThrow(() -> new IllegalStateException(
@@ -132,7 +132,7 @@ public class AuthService {
             return latestUser.getUserId();
         } catch (SQLException exception) {
             throw new IllegalStateException(
-                    "Không thể xác minh quyền tài khoản đang đăng nhập", exception);
+                    "Không thể xác minh quyền tài khoản", exception);
         }
     }
 

@@ -6,6 +6,8 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.OptionalInt;
 
@@ -13,6 +15,31 @@ import Models.BorrowDetail;
 import Models.BorrowSlip;
 
 public class BorrowRepository {
+    public List<BorrowSlip> all() throws SQLException {
+        String sql = "SELECT slip_id, reader_id, created_by, borrowed_at, slip_status, note "
+                + "FROM borrow_slips ORDER BY slip_id";
+        List<BorrowSlip> borrowSlips = new ArrayList<>();
+
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql);
+             ResultSet resultSet = statement.executeQuery()) {
+            while (resultSet.next()) {
+                BorrowSlip borrowSlip = new BorrowSlip();
+                borrowSlip.setSlipId(resultSet.getString("slip_id"));
+                borrowSlip.setReaderId(resultSet.getString("reader_id"));
+                borrowSlip.setCreatedBy(resultSet.getString("created_by"));
+                Timestamp borrowedAt = resultSet.getTimestamp("borrowed_at");
+                if (borrowedAt != null) {
+                    borrowSlip.setBorrowedAt(borrowedAt.toLocalDateTime());
+                }
+                borrowSlip.setSlipStatus(resultSet.getString("slip_status"));
+                borrowSlip.setNote(resultSet.getString("note"));
+                borrowSlips.add(borrowSlip);
+            }
+        }
+        return borrowSlips;
+    }
+
     public String getNextSlipId() throws SQLException {
         return getNextId("borrow_slips", "slip_id", "S");
     }
@@ -88,8 +115,7 @@ public class BorrowRepository {
                 lockCopy(connection, copyId);
                 ActiveDetail detail = findActiveDetail(connection, copyId, readerId)
                         .orElseThrow(() -> new IllegalStateException(
-                                "Tài khoản này không có lượt mượn đang mở cho bản sao: "
-                                        + copyId));
+                                "Sách không tồn tại trong phiếu mượn hoặc đã được trả."));
 
                 String updateDetailSql = "UPDATE borrow_details SET returned_at = ?, "
                         + "return_condition = ?, return_confirmed_by = ?, note = ? "
@@ -101,7 +127,7 @@ public class BorrowRepository {
                     statement.setString(4, note);
                     statement.setString(5, detail.detailId());
                     if (statement.executeUpdate() != 1) {
-                        throw new IllegalStateException("Lượt mượn đã được trả trước đó");
+                        throw new IllegalStateException("Sách đã được trả.");
                     }
                 }
 
