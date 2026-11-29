@@ -176,7 +176,7 @@ ENGINE = InnoDB;
 
 CREATE TABLE IF NOT EXISTS `quan_ly_thu_vien`.`books` (
   `book_id` VARCHAR(20) NOT NULL,
-  `title` VARCHAR(255) NOT NULL UNIQUE,
+  `title` VARCHAR(255) NOT NULL,
   `category_id` VARCHAR(10) NULL DEFAULT NULL,
   `secondary_category_id` VARCHAR(10) NULL DEFAULT NULL,
   `publisher_id` VARCHAR(50) NULL DEFAULT NULL,
@@ -207,22 +207,6 @@ CREATE TABLE IF NOT EXISTS `quan_ly_thu_vien`.`books` (
     CHECK (`secondary_category_id` IS NULL OR
       (`category_id` IS NOT NULL AND `secondary_category_id` <> `category_id`)))
 ENGINE = InnoDB;
-
-SET @books_title_unique_exists = (
-  SELECT COUNT(*)
-  FROM information_schema.statistics
-  WHERE table_schema = DATABASE()
-    AND table_name = 'books'
-    AND index_name = 'uq_books_title'
-);
-SET @books_title_unique_sql = IF(
-  @books_title_unique_exists = 0,
-  'ALTER TABLE `books` ADD UNIQUE INDEX `uq_books_title` (`title`)',
-  'SELECT 1'
-);
-PREPARE books_title_unique_stmt FROM @books_title_unique_sql;
-EXECUTE books_title_unique_stmt;
-DEALLOCATE PREPARE books_title_unique_stmt;
 
 
 CREATE TABLE IF NOT EXISTS `quan_ly_thu_vien`.`book_authors` (
@@ -274,46 +258,6 @@ CREATE TABLE IF NOT EXISTS `quan_ly_thu_vien`.`borrow_slips` (
     ON DELETE RESTRICT)
 ENGINE = InnoDB;
 
-SET @slips_creator_fk_exists = (
-  SELECT COUNT(*)
-  FROM information_schema.table_constraints
-  WHERE table_schema = DATABASE()
-    AND table_name = 'borrow_slips'
-    AND constraint_name = 'fk_slips_creator'
-    AND constraint_type = 'FOREIGN KEY'
-);
-SET @slips_creator_fk_sql = IF(
-  @slips_creator_fk_exists > 0,
-  'ALTER TABLE `borrow_slips` DROP FOREIGN KEY `fk_slips_creator`',
-  'SELECT 1'
-);
-PREPARE slips_creator_fk_stmt FROM @slips_creator_fk_sql;
-EXECUTE slips_creator_fk_stmt;
-DEALLOCATE PREPARE slips_creator_fk_stmt;
-
-SET @slips_old_creator_index_exists = (
-  SELECT COUNT(*)
-  FROM information_schema.statistics
-  WHERE table_schema = DATABASE()
-    AND table_name = 'borrow_slips'
-    AND index_name = 'fk_slips_creator'
-);
-SET @slips_new_creator_index_exists = (
-  SELECT COUNT(*)
-  FROM information_schema.statistics
-  WHERE table_schema = DATABASE()
-    AND table_name = 'borrow_slips'
-    AND index_name = 'idx_slips_creator'
-);
-SET @slips_creator_index_sql = IF(
-  @slips_old_creator_index_exists > 0 AND @slips_new_creator_index_exists = 0,
-  'ALTER TABLE `borrow_slips` RENAME INDEX `fk_slips_creator` TO `idx_slips_creator`',
-  'SELECT 1'
-);
-PREPARE slips_creator_index_stmt FROM @slips_creator_index_sql;
-EXECUTE slips_creator_index_stmt;
-DEALLOCATE PREPARE slips_creator_index_stmt;
-
 
 CREATE TABLE IF NOT EXISTS `quan_ly_thu_vien`.`borrow_details` (
   `detail_id` VARCHAR(30) NOT NULL,
@@ -350,7 +294,6 @@ CREATE TABLE IF NOT EXISTS `quan_ly_thu_vien`.`borrowing_rules` (
   `reader_type` ENUM('regular', 'subscriber') NOT NULL,
   `max_books` INT UNSIGNED NOT NULL DEFAULT '5',
   `loan_days` INT UNSIGNED NOT NULL DEFAULT '14',
-  `min_age_for_restricted_books` TINYINT UNSIGNED NOT NULL DEFAULT '0',
   `is_active` TINYINT(1) NOT NULL DEFAULT '1',
   `updated_by` VARCHAR(30) NULL DEFAULT NULL,
   `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,

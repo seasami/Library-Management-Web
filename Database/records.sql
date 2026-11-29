@@ -175,10 +175,10 @@ INSERT INTO `book_copies` (`copy_id`, `book_id`, `copy_code`, `copy_status`) VAL
 
 -- 9. BORROWING RULES
 INSERT INTO `borrowing_rules`
-(`rule_id`, `rule_name`, `reader_type`, `max_books`, `loan_days`, `min_age_for_restricted_books`, `is_active`, `updated_by`)
+(`rule_id`, `rule_name`, `reader_type`, `max_books`, `loan_days`, `is_active`, `updated_by`)
 VALUES
-('REG01', 'Regular reader', 'regular', 2, 7, 0, 1, 'L001'),
-('SUB01', 'Subscriber reader', 'subscriber', 5, 14, 0, 1, 'L001');
+('REG01', 'Regular reader', 'regular', 2, 7, 1, 'L001'),
+('SUB01', 'Subscriber reader', 'subscriber', 5, 14, 1, 'L001');
 
 -- 10. BORROWING HISTORY
 INSERT INTO `borrow_slips`
