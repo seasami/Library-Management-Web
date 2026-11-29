@@ -8,7 +8,6 @@ public class BorrowingRule {
     private String readerType;
     private Integer maxBooks;
     private Integer loanDays;
-    private Integer minAgeForRestrictedBooks;
     private Boolean isActive;
     private String updatedBy;
     private LocalDateTime updatedAt;
@@ -51,14 +50,6 @@ public class BorrowingRule {
 
     public void setLoanDays(Integer loanDays) {
         this.loanDays = loanDays;
-    }
-
-    public Integer getMinAgeForRestrictedBooks() {
-        return minAgeForRestrictedBooks;
-    }
-
-    public void setMinAgeForRestrictedBooks(Integer minAgeForRestrictedBooks) {
-        this.minAgeForRestrictedBooks = minAgeForRestrictedBooks;
     }
 
     public Boolean getIsActive() {
