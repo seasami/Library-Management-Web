@@ -6,6 +6,7 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -52,7 +53,25 @@ public class ReaderRepository {
         }
     }
 
-    public void insert(Reader reader) throws SQLException {
+    public Optional<Reader> findByUsername(String username) throws SQLException {
+        String sql = "SELECT u.user_id, u.role_id, u.created_at, u.username, "
+                + "u.email, u.password_hash, u.full_name, u.phone, u.status, "
+                + "r.date_of_birth, r.updated_at, r.citizen_id "
+                + "FROM users u JOIN readers r ON r.user_id = u.user_id "
+                + "WHERE u.username = ?";
+
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, username);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                return resultSet.next()
+                        ? Optional.of(mapReader(resultSet))
+                        : Optional.empty();
+            }
+        }
+    }
+
+    public String insert(Reader reader) throws SQLException {
         String insertReaderSql = "INSERT INTO readers (user_id, date_of_birth, citizen_id) "
                 + "VALUES (?, ?, ?)";
 
@@ -67,6 +86,7 @@ public class ReaderRepository {
                     statement.executeUpdate();
                 }
                 connection.commit();
+                return reader.getUserId();
             } catch (SQLException exception) {
                 rollback(connection, exception);
                 throw exception;
@@ -74,32 +94,28 @@ public class ReaderRepository {
         }
     }
 
-    public void update(Reader reader) throws SQLException {
+    public int update(Reader reader) throws SQLException {
         String updateReaderSql = "UPDATE readers SET date_of_birth = ?, citizen_id = ? "
                 + "WHERE user_id = ?";
         try (Connection connection = DatabaseConnection.getConnection()) {
             connection.setAutoCommit(false);
             try {
-                if (!readerExists(connection, reader.getUserId())) {
-                    connection.rollback();
-                    throw new SQLException("Reader ID không tồn tại: " + reader.getUserId());
-                }
-
                 String updateUserSql = "UPDATE users SET role_id = ?, username = ?, email = ?, "
-                        + "password_hash = ?, full_name = ?, phone = ?, "
-                        + "status = ? WHERE user_id = ?";
+                        + "full_name = ?, phone = ?, status = ? WHERE user_id = ?";
+                int affected;
                 try (PreparedStatement statement = connection.prepareStatement(updateUserSql)) {
                     UserRepository.bindUserUpdate(statement, reader);
-                    statement.executeUpdate();
+                    affected = statement.executeUpdate();
                 }
 
                 try (PreparedStatement statement = connection.prepareStatement(updateReaderSql)) {
                     setDate(statement, 1, reader.getDob());
                     statement.setString(2, reader.getCitizenId());
                     statement.setString(3, reader.getUserId());
-                    statement.executeUpdate();
+                    affected += statement.executeUpdate();
                 }
                 connection.commit();
+                return affected;
             } catch (SQLException exception) {
                 rollback(connection, exception);
                 throw exception;
@@ -107,60 +123,45 @@ public class ReaderRepository {
         }
     }
 
-    public void deleteById(String userId) throws SQLException {
-        try (Connection connection = DatabaseConnection.getConnection()) {
-            if (!readerExists(connection, userId)) {
-                throw new SQLException("Reader ID không tồn tại: " + userId);
-            }
-        }
+    public int deleteById(String userId) throws SQLException {
         String sql = "DELETE FROM users WHERE user_id = ? AND EXISTS "
                 + "(SELECT 1 FROM readers WHERE readers.user_id = users.user_id)";
 
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setString(1, userId);
-            statement.executeUpdate();
+            return statement.executeUpdate();
         }
     }
 
-    private static void copyUserFields(ResultSet resultSet, Reader reader) throws SQLException {
-        reader.setUserId(resultSet.getString("user_id"));
-        reader.setRoleId(resultSet.getString("role_id"));
-        reader.setUsername(resultSet.getString("username"));
-        reader.setEmail(resultSet.getString("email"));
-        reader.setPasswordHash(resultSet.getString("password_hash"));
-        reader.setFullName(resultSet.getString("full_name"));
-        reader.setPhone(resultSet.getString("phone"));
-        reader.setStatus(resultSet.getString("status"));
-    }
-
-    private static Reader mapReader(ResultSet resultSet) throws SQLException {
-        Reader reader = new Reader();
-        copyUserFields(resultSet, reader);
-        Date dateOfBirth = resultSet.getDate("date_of_birth");
-        if (dateOfBirth != null) {
-            reader.setDob(dateOfBirth.toLocalDate());
-        }
-        Timestamp createdAt = resultSet.getTimestamp("created_at");
-        if (createdAt != null) {
-            reader.setCreatedAt(createdAt.toLocalDateTime());
-        }
-        Timestamp updatedAt = resultSet.getTimestamp("updated_at");
-        if (updatedAt != null) {
-            reader.setUpdatedAt(updatedAt.toLocalDateTime());
-        }
-        reader.setCitizenId(resultSet.getString("citizen_id"));
-        return reader;
-    }
-
-    private static boolean readerExists(Connection connection, String userId) throws SQLException {
-        String sql = "SELECT 1 FROM readers WHERE user_id = ?";
-        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+    public boolean exists(String userId) throws SQLException {
+        String sql = "SELECT 1 FROM readers WHERE user_id = ? LIMIT 1";
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setString(1, userId);
             try (ResultSet resultSet = statement.executeQuery()) {
                 return resultSet.next();
             }
         }
+    }
+
+    private static Reader mapReader(ResultSet resultSet) throws SQLException {
+        Date dateOfBirth = resultSet.getDate("date_of_birth");
+        Timestamp createdAt = resultSet.getTimestamp("created_at");
+        Timestamp updatedAt = resultSet.getTimestamp("updated_at");
+        return new Reader(
+                resultSet.getString("user_id"),
+                resultSet.getString("role_id"),
+                createdAt == null ? LocalDateTime.now() : createdAt.toLocalDateTime(),
+                resultSet.getString("username"),
+                resultSet.getString("email"),
+                resultSet.getString("password_hash"),
+                resultSet.getString("full_name"),
+                resultSet.getString("phone"),
+                resultSet.getString("status"),
+                dateOfBirth == null ? null : dateOfBirth.toLocalDate(),
+                updatedAt == null ? null : updatedAt.toLocalDateTime(),
+                resultSet.getString("citizen_id"));
     }
 
     private static void setDate(PreparedStatement statement, int index, java.time.LocalDate date)

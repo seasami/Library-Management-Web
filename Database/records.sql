@@ -162,49 +162,51 @@ INSERT INTO `book_authors` (`book_id`, `author_id`) VALUES
 ('B010', 'A010');
 
 INSERT INTO `book_copies` (`copy_id`, `book_id`, `copy_code`, `copy_status`) VALUES
-('CP001', 'B001', 'LIB-B001-001', 'available'),
+('CP001', 'B001', 'LIB-B001-001', 'borrowed'),
 ('CP002', 'B002', 'LIB-B002-001', 'available'),
-('CP003', 'B003', 'LIB-B003-001', 'available'),
+('CP003', 'B003', 'LIB-B003-001', 'borrowed'),
 ('CP004', 'B004', 'LIB-B004-001', 'available'),
-('CP005', 'B005', 'LIB-B005-001', 'available'),
-('CP006', 'B006', 'LIB-B006-001', 'available'),
+('CP005', 'B005', 'LIB-B005-001', 'borrowed'),
+('CP006', 'B006', 'LIB-B006-001', 'borrowed'),
 ('CP007', 'B007', 'LIB-B007-001', 'available'),
-('CP008', 'B008', 'LIB-B008-001', 'available'),
+('CP008', 'B008', 'LIB-B008-001', 'borrowed'),
 ('CP009', 'B009', 'LIB-B009-001', 'available'),
-('CP010', 'B010', 'LIB-B010-001', 'available');
+('CP010', 'B010', 'LIB-B010-001', 'borrowed');
 
 -- 9. BORROWING RULES
 INSERT INTO `borrowing_rules`
-(`rule_id`, `rule_name`, `reader_type`, `max_books`, `loan_days`, `is_active`, `updated_by`)
+(`rule_id`, `rule_name`, `reader_type`, `max_books`, `loan_days`,
+ `max_renewals`, `max_renewal_days`, `is_active`, `updated_by`)
 VALUES
-('REG01', 'Regular reader', 'regular', 2, 7, 1, 'L001'),
-('SUB01', 'Subscriber reader', 'subscriber', 5, 14, 1, 'L001');
+('REG01', 'Regular reader', 'regular', 2, 7, 1, 3, 1, 'L001'),
+('SUB01', 'Subscriber reader', 'subscriber', 5, 14, 3, 5, 1, 'L001');
 
 -- 10. BORROWING HISTORY
 INSERT INTO `borrow_slips`
-(`slip_id`, `reader_id`, `created_by`, `borrowed_at`, `slip_status`, `note`)
+(`slip_id`, `reader_id`, `review_by`, `borrowed_at`, `slip_status`, `note`)
 VALUES
-('S001', 'R001', 'L001', '2026-11-14 09:00:00', 'open', 'Regular reader - current loan'),
-('S002', 'R001', 'L001', '2026-10-31 09:00:00', 'completed', 'Returned on time'),
-('S003', 'R002', 'L002', '2026-11-14 10:00:00', 'open', 'Subscriber - current loan'),
-('S004', 'R003', 'L002', '2026-10-20 10:00:00', 'completed', 'Expired subscription; regular borrowing period'),
-('S005', 'R004', 'L003', '2026-11-10 08:30:00', 'open', 'Subscriber - current loan'),
-('S006', 'R006', 'L001', '2026-11-12 13:00:00', 'open', 'Subscriber - current loan'),
-('S007', 'R008', 'L003', '2026-10-25 14:00:00', 'completed', 'Returned in good condition'),
-('S008', 'R009', 'L002', '2026-11-15 09:30:00', 'open', 'Regular reader - current loan'),
-('S009', 'R010', 'L001', '2026-10-28 15:00:00', 'completed', 'Returned in good condition'),
-('S010', 'R002', 'L002', '2026-11-15 10:00:00', 'open', 'Subscriber - second current loan');
+('S001', 'R001', 'L001', '2026-11-14 09:00:00', 'borrowed', 'Regular reader - current loan'),
+('S002', 'R001', 'L001', '2026-10-31 09:00:00', 'returned', 'Returned on time'),
+('S003', 'R002', 'L002', '2026-11-14 10:00:00', 'borrowed', 'Subscriber - current loan'),
+('S004', 'R003', 'L002', '2026-10-20 10:00:00', 'returned', 'Expired subscription; regular borrowing period'),
+('S005', 'R004', 'L003', '2026-11-10 08:30:00', 'borrowed', 'Subscriber - current loan'),
+('S006', 'R006', 'L001', '2026-11-12 13:00:00', 'borrowed', 'Subscriber - current loan'),
+('S007', 'R008', 'L003', '2026-10-25 14:00:00', 'returned', 'Returned in good condition'),
+('S008', 'R009', 'L002', '2026-11-15 09:30:00', 'borrowed', 'Regular reader - current loan'),
+('S009', 'R010', 'L001', '2026-10-28 15:00:00', 'returned', 'Returned in good condition'),
+('S010', 'R002', 'L002', '2026-11-15 10:00:00', 'borrowed', 'Subscriber - second current loan');
 
 INSERT INTO `borrow_details`
-(`detail_id`, `slip_id`, `copy_id`, `due_at`, `returned_at`, `return_condition`, `return_confirmed_by`, `note`)
+(`detail_id`, `slip_id`, `copy_id`, `due_at`, `renewal_count`,
+ `returned_at`, `return_condition`, `return_confirmed_by`, `note`)
 VALUES
-('D001', 'S001', 'CP001', '2026-11-21 09:00:00', NULL, NULL, NULL, NULL),
-('D002', 'S002', 'CP002', '2026-11-07 09:00:00', '2026-11-06 10:00:00', 'good', 'L002', NULL),
-('D003', 'S003', 'CP003', '2026-11-28 10:00:00', NULL, NULL, NULL, NULL),
-('D004', 'S004', 'CP004', '2026-10-27 10:00:00', '2026-10-25 10:00:00', 'good', 'L002', NULL),
-('D005', 'S005', 'CP005', '2026-11-24 08:30:00', NULL, NULL, NULL, NULL),
-('D006', 'S006', 'CP006', '2026-11-26 13:00:00', NULL, NULL, NULL, NULL),
-('D007', 'S007', 'CP007', '2026-11-08 14:00:00', '2026-11-05 14:00:00', 'good', 'L003', NULL),
-('D008', 'S008', 'CP008', '2026-11-22 09:30:00', NULL, NULL, NULL, NULL),
-('D009', 'S009', 'CP009', '2026-11-11 15:00:00', '2026-11-10 15:00:00', 'good', 'L001', NULL),
-('D010', 'S010', 'CP010', '2026-11-29 10:00:00', NULL, NULL, NULL, 'Current loan for subscriber reader.');
+('D001', 'S001', 'CP001', '2026-11-21 09:00:00', 0, NULL, NULL, NULL, NULL),
+('D002', 'S002', 'CP002', '2026-11-07 09:00:00', 0, '2026-11-06 10:00:00', 'good', 'L002', NULL),
+('D003', 'S003', 'CP003', '2026-11-28 10:00:00', 0, NULL, NULL, NULL, NULL),
+('D004', 'S004', 'CP004', '2026-10-27 10:00:00', 0, '2026-10-25 10:00:00', 'good', 'L002', NULL),
+('D005', 'S005', 'CP005', '2026-11-24 08:30:00', 0, NULL, NULL, NULL, NULL),
+('D006', 'S006', 'CP006', '2026-11-26 13:00:00', 0, NULL, NULL, NULL, NULL),
+('D007', 'S007', 'CP007', '2026-11-08 14:00:00', 0, '2026-11-05 14:00:00', 'good', 'L003', NULL),
+('D008', 'S008', 'CP008', '2026-11-22 09:30:00', 0, NULL, NULL, NULL, NULL),
+('D009', 'S009', 'CP009', '2026-11-11 15:00:00', 0, '2026-11-10 15:00:00', 'good', 'L001', NULL),
+('D010', 'S010', 'CP010', '2026-11-29 10:00:00', 0, NULL, NULL, NULL, 'Current loan for subscriber reader.');

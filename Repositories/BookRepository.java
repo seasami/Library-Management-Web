@@ -61,7 +61,7 @@ public class BookRepository {
         }
     }
 
-    public void insert(Book book) throws SQLException {
+    public String insert(Book book) throws SQLException {
         String sql = "INSERT INTO books (book_id, title, category_id, secondary_category_id, "
                 + "publisher_id, "
                 + "publication_year, min_reader_age, status, description) "
@@ -72,19 +72,17 @@ public class BookRepository {
             bindBook(statement, book);
             statement.executeUpdate();
             setGeneratedTimestamps(connection, book);
+            return book.getBookId();
         }
     }
 
-    public void update(Book book) throws SQLException {
+    public int update(Book book) throws SQLException {
         String sql = "UPDATE books SET title = ?, category_id = ?, "
                 + "secondary_category_id = ?, publisher_id = ?, publication_year = ?, "
                 + "min_reader_age = ?, status = ?, description = ? "
                 + "WHERE book_id = ?";
 
         try (Connection connection = DatabaseConnection.getConnection()) {
-            if (!exists(connection, book.getBookId())) {
-                throw new SQLException("Book ID không tồn tại: " + book.getBookId());
-            }
             try (PreparedStatement statement = connection.prepareStatement(sql)) {
                 statement.setString(1, book.getTitle());
                 statement.setString(2, book.getCategoryId());
@@ -95,24 +93,31 @@ public class BookRepository {
                 statement.setString(7, book.getStatus());
                 statement.setString(8, book.getDescription());
                 statement.setString(9, book.getBookId());
-                statement.executeUpdate();
+                int affected = statement.executeUpdate();
                 setGeneratedTimestamps(connection, book);
+                return affected;
             }
         }
     }
 
-    public void deleteById(String bookId) throws SQLException {
-        try (Connection connection = DatabaseConnection.getConnection()) {
-            if (!exists(connection, bookId)) {
-                throw new SQLException("Book ID không tồn tại: " + bookId);
-            }
-        }
+    public int deleteById(String bookId) throws SQLException {
         String sql = "DELETE FROM books WHERE book_id = ?";
 
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setString(1, bookId);
-            statement.executeUpdate();
+            return statement.executeUpdate();
+        }
+    }
+
+    public boolean exists(String bookId) throws SQLException {
+        String sql = "SELECT 1 FROM books WHERE book_id = ? LIMIT 1";
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, bookId);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                return resultSet.next();
+            }
         }
     }
 
@@ -138,28 +143,24 @@ public class BookRepository {
     }
 
     private static Book mapBook(ResultSet resultSet) throws SQLException {
-        Book book = new Book();
-        book.setBookId(resultSet.getString("book_id"));
-        book.setTitle(resultSet.getString("title"));
-        book.setCategoryId(resultSet.getString("category_id"));
-        book.setSecondaryCategoryId(resultSet.getString("secondary_category_id"));
-        book.setPublisherId(resultSet.getString("publisher_id"));
         int publicationYear = resultSet.getInt("publication_year");
-        if (!resultSet.wasNull()) {
-            book.setPublicationYear(publicationYear);
-        }
-        book.setMinReaderAge(resultSet.getInt("min_reader_age"));
-        book.setStatus(resultSet.getString("status"));
-        book.setDescription(resultSet.getString("description"));
+        Integer mappedPublicationYear = resultSet.wasNull() ? null : publicationYear;
+        int minReaderAge = resultSet.getInt("min_reader_age");
         Timestamp createdAt = resultSet.getTimestamp("created_at");
-        if (createdAt != null) {
-            book.setCreatedAt(createdAt.toLocalDateTime());
-        }
         Timestamp updatedAt = resultSet.getTimestamp("updated_at");
-        if (updatedAt != null) {
-            book.setUpdatedAt(updatedAt.toLocalDateTime());
-        }
-        return book;
+        return new Book(
+                resultSet.getString("book_id"),
+                null,
+                resultSet.getString("title"),
+                resultSet.getString("category_id"),
+                resultSet.getString("secondary_category_id"),
+                resultSet.getString("publisher_id"),
+                mappedPublicationYear,
+                minReaderAge,
+                resultSet.getString("status"),
+                resultSet.getString("description"),
+                createdAt == null ? null : createdAt.toLocalDateTime(),
+                updatedAt == null ? null : updatedAt.toLocalDateTime());
     }
 
     private static void setGeneratedTimestamps(Connection connection, Book book)
@@ -178,16 +179,6 @@ public class BookRepository {
                         book.setUpdatedAt(updatedAt.toLocalDateTime());
                     }
                 }
-            }
-        }
-    }
-
-    private static boolean exists(Connection connection, String bookId) throws SQLException {
-        try (PreparedStatement statement =
-                     connection.prepareStatement("SELECT 1 FROM books WHERE book_id = ?")) {
-            statement.setString(1, bookId);
-            try (ResultSet resultSet = statement.executeQuery()) {
-                return resultSet.next();
             }
         }
     }

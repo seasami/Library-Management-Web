@@ -10,6 +10,19 @@ public class PasswordResetToken {
     private LocalDateTime usedAt;
     private LocalDateTime createdAt;
 
+    public PasswordResetToken() {
+    }
+
+    public PasswordResetToken(String resetTokenId, String userId, String tokenHash, LocalDateTime expiresAt,
+            LocalDateTime usedAt, LocalDateTime createdAt) {
+        this.resetTokenId = resetTokenId;
+        this.userId = userId;
+        this.tokenHash = tokenHash;
+        this.expiresAt = expiresAt;
+        this.usedAt = usedAt;
+        this.createdAt = createdAt;
+    }
+
     public String getResetTokenId() {
         return resetTokenId;
     }

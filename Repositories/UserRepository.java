@@ -5,6 +5,7 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -27,6 +28,25 @@ public class UserRepository {
                 return resultSet.next()
                         ? Optional.of(mapUser(resultSet))
                         : Optional.empty();
+            }
+        }
+    }
+
+    public boolean existsByUsername(String username) throws SQLException {
+        return existsByColumn("username", username);
+    }
+
+    public boolean existsByEmail(String email) throws SQLException {
+        return existsByColumn("email", email);
+    }
+
+    private boolean existsByColumn(String column, String value) throws SQLException {
+        String sql = "SELECT 1 FROM users WHERE " + column + " = ? LIMIT 1";
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, value);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                return resultSet.next();
             }
         }
     }
@@ -57,19 +77,28 @@ public class UserRepository {
         }
     }
 
-    public String getNextUserId() throws SQLException {
-        String sql = "SELECT user_id FROM users WHERE user_id REGEXP '^U[0-9]+$'";
+    public String getNextUserId(String roleName) throws SQLException {
+        String prefix = switch (roleName) {
+            case "Manager" -> "M";
+            case "Librarian" -> "L";
+            case "Reader" -> "R";
+            default -> "";
+        };
+        String sql = "SELECT user_id FROM users WHERE user_id REGEXP ?";
         int maxSequence = 0;
 
         try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql);
-             ResultSet resultSet = statement.executeQuery()) {
-            while (resultSet.next()) {
-                String userId = resultSet.getString("user_id");
-                maxSequence = Math.max(maxSequence, Integer.parseInt(userId.substring(1)));
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, "^" + prefix + "[0-9]+$");
+            try (ResultSet resultSet = statement.executeQuery()) {
+                while (resultSet.next()) {
+                    String userId = resultSet.getString("user_id");
+                    maxSequence = Math.max(
+                            maxSequence, Integer.parseInt(userId.substring(1)));
+                }
             }
         }
-        return String.format(java.util.Locale.ROOT, "U%03d", maxSequence + 1);
+        return String.format(java.util.Locale.ROOT, "%s%03d", prefix, maxSequence + 1);
     }
 
     public Optional<User> findById(String userId) throws SQLException {
@@ -102,42 +131,101 @@ public class UserRepository {
         return users;
     }
 
-    public void insert(User user) throws SQLException {
+    public String insert(User user) throws SQLException {
         String sql = "INSERT INTO users (user_id, role_id, username, email, password_hash, "
                 + "full_name, phone, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
 
         try (Connection connection = DatabaseConnection.getConnection()) {
             insertUser(connection, user, sql);
+            return user.getUserId();
         }
     }
 
-    public void update(User user) throws SQLException {
-        String sql = "UPDATE users SET role_id = ?, username = ?, email = ?, password_hash = ?, "
+    public String insertLibrarian(User user) throws SQLException {
+        return insertWithProfile(
+                user, "INSERT INTO librarians (user_id) VALUES (?)");
+    }
+
+    public String insertManager(User user) throws SQLException {
+        return insertWithProfile(
+                user, "INSERT INTO managers (user_id) VALUES (?)");
+    }
+
+    public String insertReader(User user) throws SQLException {
+        return insertWithProfile(
+                user, "INSERT INTO readers (user_id) VALUES (?)");
+    }
+
+    private String insertWithProfile(User user, String insertProfileSql)
+            throws SQLException {
+        String insertUserSql = "INSERT INTO users (user_id, role_id, username, email, password_hash, "
+                + "full_name, phone, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
+        try (Connection connection = DatabaseConnection.getConnection()) {
+            connection.setAutoCommit(false);
+            try {
+                insertUser(connection, user, insertUserSql);
+                try (PreparedStatement statement =
+                             connection.prepareStatement(insertProfileSql)) {
+                    statement.setString(1, user.getUserId());
+                    statement.executeUpdate();
+                }
+                connection.commit();
+                return user.getUserId();
+            } catch (SQLException exception) {
+                try {
+                    connection.rollback();
+                } catch (SQLException rollbackException) {
+                    exception.addSuppressed(rollbackException);
+                }
+                throw exception;
+            }
+        }
+    }
+
+    public int update(User user) throws SQLException {
+        String sql = "UPDATE users SET role_id = ?, username = ?, email = ?, "
                 + "full_name = ?, phone = ?, status = ? WHERE user_id = ?";
 
         try (Connection connection = DatabaseConnection.getConnection()) {
-            if (!exists(connection, user.getUserId())) {
-                throw new SQLException("User ID không tồn tại: " + user.getUserId());
-            }
             try (PreparedStatement statement = connection.prepareStatement(sql)) {
                 bindUserUpdate(statement, user);
-                statement.executeUpdate();
+                return statement.executeUpdate();
             }
         }
     }
 
-    public void deleteById(String userId) throws SQLException {
-        try (Connection connection = DatabaseConnection.getConnection()) {
-            if (!exists(connection, userId)) {
-                throw new SQLException("User ID không tồn tại: " + userId);
-            }
+    public int updatePasswordHash(
+            String userId, String currentPasswordHash, String newPasswordHash)
+            throws SQLException {
+        String sql = "UPDATE users SET password_hash = ? "
+                + "WHERE user_id = ? AND password_hash = ?";
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, newPasswordHash);
+            statement.setString(2, userId);
+            statement.setString(3, currentPasswordHash);
+            return statement.executeUpdate();
         }
+    }
+
+    public int deleteById(String userId) throws SQLException {
         String sql = "DELETE FROM users WHERE user_id = ?";
 
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setString(1, userId);
-            statement.executeUpdate();
+            return statement.executeUpdate();
+        }
+    }
+
+    public boolean exists(String userId) throws SQLException {
+        String sql = "SELECT 1 FROM users WHERE user_id = ? LIMIT 1";
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, userId);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                return resultSet.next();
+            }
         }
     }
 
@@ -171,37 +259,24 @@ public class UserRepository {
         statement.setString(1, user.getRoleId());
         statement.setString(2, user.getUsername());
         statement.setString(3, user.getEmail());
-        statement.setString(4, user.getPasswordHash());
-        statement.setString(5, user.getFullName());
-        statement.setString(6, user.getPhone());
-        statement.setString(7, user.getStatus());
-        statement.setString(8, user.getUserId());
+        statement.setString(4, user.getFullName());
+        statement.setString(5, user.getPhone());
+        statement.setString(6, user.getStatus());
+        statement.setString(7, user.getUserId());
     }
 
     static User mapUser(ResultSet resultSet) throws SQLException {
-        User user = new User();
-        user.setUserId(resultSet.getString("user_id"));
-        user.setRoleId(resultSet.getString("role_id"));
-        user.setUsername(resultSet.getString("username"));
-        user.setEmail(resultSet.getString("email"));
-        user.setPasswordHash(resultSet.getString("password_hash"));
-        user.setFullName(resultSet.getString("full_name"));
-        user.setPhone(resultSet.getString("phone"));
-        user.setStatus(resultSet.getString("status"));
         Timestamp createdAt = resultSet.getTimestamp("created_at");
-        if (createdAt != null) {
-            user.setCreatedAt(createdAt.toLocalDateTime());
-        }
-        return user;
+        return new User(
+                resultSet.getString("user_id"),
+                resultSet.getString("role_id"),
+                createdAt == null ? LocalDateTime.now() : createdAt.toLocalDateTime(),
+                resultSet.getString("username"),
+                resultSet.getString("email"),
+                resultSet.getString("password_hash"),
+                resultSet.getString("full_name"),
+                resultSet.getString("phone"),
+                resultSet.getString("status"));
     }
 
-    static boolean exists(Connection connection, String userId) throws SQLException {
-        try (PreparedStatement statement =
-                     connection.prepareStatement("SELECT 1 FROM users WHERE user_id = ?")) {
-            statement.setString(1, userId);
-            try (ResultSet resultSet = statement.executeQuery()) {
-                return resultSet.next();
-            }
-        }
-    }
 }

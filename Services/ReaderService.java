@@ -16,7 +16,7 @@ public class ReaderService {
     }
 
     public ReaderService(ReaderRepository repository) {
-        this.repository = Objects.requireNonNull(repository, "repository không được null");
+        this.repository = Objects.requireNonNull(repository, "Object Reader Repository không được null");
     }
 
     public Optional<Reader> findById(String userId) {
@@ -29,38 +29,58 @@ public class ReaderService {
         }
     }
 
-    public void create(Reader reader) {
-        UserService.validateForCreate(reader);
+    public void create(Reader reader, String password) {
         validateReader(reader);
+        UserService.prepareForCreate(reader, password);
         try {
             repository.insert(reader);
         } catch (SQLException exception) {
             throw new IllegalStateException(
                     "Không thể tạo độc giả với ID: " + reader.getUserId(), exception);
+        } finally {
+            reader.setPasswordHash(null);
         }
     }
 
     public void update(Reader reader) {
-        UserService.validateForUpdate(reader);
+        UserService.validateUserFields(reader);
+        UserService.validateUserStatus(reader.getStatus());
         validateReader(reader);
         try {
-            repository.update(reader);
+            if (!repository.exists(reader.getUserId())) {
+                throw new IllegalArgumentException(
+                        "Không tìm thấy độc giả: " + reader.getUserId());
+            }
+            int affected = repository.update(reader);
+            if (affected == 0) {
+                throw new IllegalStateException("Không có dữ liệu độc giả nào được cập nhật");
+            }
         } catch (SQLException exception) {
-            System.err.println("Lỗi khi cập nhật độc giả với ID: " + exception.getMessage());
+            throw new IllegalStateException(
+                    "Không thể cập nhật độc giả với ID: " + reader.getUserId(), exception);
         }
     }
 
     public void deleteById(String userId) {
         ServiceValidator.requireText(userId, "userId", 30);
         try {
-            repository.deleteById(userId);
+            if (!repository.exists(userId)) {
+                throw new IllegalArgumentException("Không tìm thấy độc giả: " + userId);
+            }
+            int affected = repository.deleteById(userId);
+            if (affected == 0) {
+                throw new IllegalStateException("Không có dữ liệu độc giả nào được xóa");
+            }
         } catch (SQLException exception) {
-            System.err.println("Lỗi khi xóa độc giả với ID: " + exception.getMessage());
+            throw new IllegalStateException(
+                    "Không thể xóa độc giả với ID: " + userId, exception);
         }
     }
 
     private static void validateReader(Reader reader) {
-        ServiceValidator.requireText(reader.getCitizenId(), "citizenId", 12);
-        ServiceValidator.digitsWithLeadingZero(reader.getCitizenId(), "citizenId", 12);
+        ServiceValidator.optionalText(reader.getCitizenId(), "citizenId", 20);
+        if (reader.getCitizenId() != null) {
+            ServiceValidator.digitsWithLeadingZero(reader.getCitizenId(), "citizenId", 12);
+        }
     }
 }

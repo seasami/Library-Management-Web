@@ -13,6 +13,22 @@ public class User {
     private String phone;
     private String status;
 
+    public User() {
+    }
+
+    public User(String userId, String roleId, LocalDateTime createdAt, String username, String email,
+            String passwordHash, String fullName, String phone, String status) {
+        this.userId = userId;
+        this.roleId = roleId;
+        this.createdAt = createdAt;
+        this.username = username;
+        this.email = email;
+        this.passwordHash = passwordHash;
+        this.fullName = fullName;
+        this.phone = phone;
+        this.status = status;
+    }
+
     public String getUserId() {
         return userId;
     }

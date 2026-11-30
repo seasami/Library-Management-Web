@@ -24,9 +24,9 @@ public class BookService {
     }
 
     public BookService(BookRepository repository, BookCopyService bookCopyService) {
-        this.repository = Objects.requireNonNull(repository, "repository không được null");
+        this.repository = Objects.requireNonNull(repository, "Object Book Repository không được null");
         this.bookCopyService =
-                Objects.requireNonNull(bookCopyService, "bookCopyService không được null");
+                Objects.requireNonNull(bookCopyService, "Object BookCopy Service không được null");
     }
 
     public Optional<Book> findById(String bookId) {
@@ -76,20 +76,17 @@ public class BookService {
 
     public void update(Book book) {
         Objects.requireNonNull(book, "book không được null");
-        try {
-            if (!repository.findById(book.getBookId()).isPresent()) {
-                System.out.println("Không tìm thấy sách với ID: " + book.getBookId());
-                return;
-            }
-        } catch (SQLException exception) {
-            System.err.println("Lỗi khi cập nhật sách với ID: " + book.getBookId());
-        }
         validateBook(book);
         validateBookStatus(book.getStatus());
 
         try {
-            repository.update(book);
-            System.out.println("Cập nhật sách thành công với ID: " + book.getBookId());
+            if (!repository.exists(book.getBookId())) {
+                throw new IllegalArgumentException("Không tìm thấy sách với ID: " + book.getBookId());
+            }
+            int affected = repository.update(book);
+            if (affected == 0) {
+                throw new IllegalStateException("Không có dữ liệu sách nào được cập nhật");
+            }
         } catch (SQLException exception) {
             throw new IllegalStateException(
                     "Không thể cập nhật tựa sách với ID: " + book.getBookId(), exception);
@@ -99,14 +96,16 @@ public class BookService {
     public void deleteById(String bookId) {
         ServiceValidator.requireText(bookId, "bookId", 20);
         try {
-            if (!repository.findById(bookId).isPresent()) {
-                System.out.println("Không tìm thấy sách với ID: " + bookId);
-                return;
+            if (!repository.exists(bookId)) {
+                throw new IllegalArgumentException("Không tìm thấy sách với ID: " + bookId);
             }
-            repository.deleteById(bookId);
-            System.out.println("Xóa sách thành công với ID: " + bookId);
+            int affected = repository.deleteById(bookId);
+            if (affected == 0) {
+                throw new IllegalStateException("Không có dữ liệu sách nào được xóa");
+            }
         } catch (SQLException exception) {
-            System.err.println("Lỗi khi xóa sách với ID: " + bookId);
+            throw new IllegalStateException(
+                    "Không thể xóa sách với ID: " + bookId, exception);
         }
     }
 

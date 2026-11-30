@@ -24,28 +24,34 @@ public class AuthService {
     }
 
     public AuthService(UserRepository userRepository, ReaderRepository readerRepository) {
-        this.userRepository = Objects.requireNonNull(userRepository, "userRepository không được null");
+        this.userRepository = Objects.requireNonNull(userRepository, "Object User Repository không được null");
         this.readerService = new ReaderService(
-                Objects.requireNonNull(readerRepository, "readerRepository không được null"));
+                Objects.requireNonNull(readerRepository, "Object Reader Repository không được null"));
+    }
+
+    public synchronized String registerReader(String username, String email, String password) {
+        ServiceValidator.requireText(username, "username", 50);
+        ServiceValidator.requireText(email, "email", 255);
+        ServiceValidator.email(email, "email");
+
+        Reader reader = new Reader();
+        reader.setUsername(username);
+        reader.setEmail(email);
+        return registerReader(reader, password);
     }
 
     public synchronized String registerReader(Reader reader, String password) {
-        Objects.requireNonNull(reader, "Object reader không được null");
-        validatePassword(password);
+        Objects.requireNonNull(reader, "Object Reader không được null");
+        PasswordHasher.validatePassword(password);
 
         try {
             String readerRoleId = userRepository.findRoleIdByName(READER_ROLE)
                     .orElseThrow(() -> new IllegalStateException(
                             "Không tìm thấy role: " + READER_ROLE));
-            reader.setUserId(userRepository.getNextUserId());
+            reader.setUserId(userRepository.getNextUserId(READER_ROLE));
             reader.setRoleId(readerRoleId);
-            reader.setPasswordHash(PasswordHasher.hash(password));
-            try {
-                readerService.create(reader);
-                return reader.getUserId();
-            } finally {
-                reader.setPasswordHash(null);
-            }
+            readerService.create(reader, password);
+            return reader.getUserId();
         } catch (SQLException exception) {
             throw new IllegalStateException("Không thể đăng ký độc giả", exception);
         }
@@ -56,7 +62,7 @@ public class AuthService {
             throw new IllegalStateException("Hãy đăng xuất trước khi đăng nhập tài khoản khác");
         }
         ServiceValidator.requireText(username, "username", 50);
-        validatePassword(password);
+        PasswordHasher.validatePassword(password);
 
         try {
             User user = userRepository.findByUsername(username)
@@ -71,6 +77,42 @@ public class AuthService {
             currentUser = user;
         } catch (SQLException exception) {
             throw new IllegalStateException("Không thể đăng nhập", exception);
+        }
+    }
+
+    public synchronized void changePassword(String currentPassword, String newPassword) {
+        if (currentUser == null) {
+            throw new IllegalStateException("Cần đăng nhập trước khi đổi mật khẩu");
+        }
+        PasswordHasher.validatePassword(newPassword);
+
+        try {
+            User latestUser = userRepository.findById(currentUser.getUserId())
+                    .orElseThrow(() -> new IllegalStateException(
+                            "Tài khoản đăng nhập không tồn tại"));
+            if (!"active".equals(latestUser.getStatus())) {
+                throw new IllegalStateException("Tài khoản không hoạt động");
+            }
+            if (!PasswordHasher.matches(currentPassword, latestUser.getPasswordHash())) {
+                throw new IllegalArgumentException("Mật khẩu hiện tại không đúng");
+            }
+            if (PasswordHasher.matches(newPassword, latestUser.getPasswordHash())) {
+                throw new IllegalArgumentException(
+                        "Mật khẩu mới phải khác mật khẩu hiện tại");
+            }
+
+            String newPasswordHash = PasswordHasher.hash(newPassword);
+            if (userRepository.updatePasswordHash(
+                    latestUser.getUserId(),
+                    latestUser.getPasswordHash(),
+                    newPasswordHash) == 0) {
+                throw new IllegalStateException(
+                        "Không thể đổi mật khẩu vì thông tin tài khoản vừa thay đổi");
+            }
+            latestUser.setPasswordHash(newPasswordHash);
+            currentUser = latestUser;
+        } catch (SQLException exception) {
+            throw new IllegalStateException("Không thể đổi mật khẩu", exception);
         }
     }
 
@@ -133,13 +175,6 @@ public class AuthService {
         } catch (SQLException exception) {
             throw new IllegalStateException(
                     "Không thể xác minh quyền tài khoản", exception);
-        }
-    }
-
-    private static void validatePassword(String password) {
-        ServiceValidator.requireText(password, "password", 128);
-        if (password.length() < 8) {
-            throw new IllegalArgumentException("Mật khẩu phải có ít nhất 8 ký tự");
         }
     }
 

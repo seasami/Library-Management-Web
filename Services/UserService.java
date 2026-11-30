@@ -21,7 +21,7 @@ public class UserService {
     }
 
     public UserService(UserRepository repository) {
-        this.repository = Objects.requireNonNull(repository, "repository không được null");
+        this.repository = Objects.requireNonNull(repository, "Object User Repository không được null");
     }
 
     public Optional<User> findById(String userId) {
@@ -29,8 +29,8 @@ public class UserService {
         try {
             return repository.findById(userId);
         } catch (SQLException exception) {
-            System.err.println("Lỗi khi tìm kiếm người dùng với ID: " + exception.getMessage());
-            return Optional.empty();
+            throw new IllegalStateException(
+                    "Không thể tìm kiếm người dùng với ID: " + userId, exception);
         }
     }
 
@@ -38,69 +38,113 @@ public class UserService {
         try {
             return repository.findAll();
         } catch (SQLException exception) {
-            System.err.println("Lỗi khi tìm kiếm tất cả người dùng: " + exception.getMessage());
-            return List.of();
+            throw new IllegalStateException("Không thể tìm kiếm tất cả người dùng", exception);
         }
     }
 
-    public void create(User user) {
-        validateForCreate(user);
+    public void create(String username, String email, String roleId, String password) {
+        ServiceValidator.requireText(username, "username", 50);
+        ServiceValidator.requireText(email, "email", 255);
+        ServiceValidator.email(email, "email");
+        ServiceValidator.requireText(roleId, "roleId", 30);
         try {
-            repository.insert(user);
+            String roleName = repository.findRoleNameById(roleId)
+                    .orElseThrow(() -> new IllegalArgumentException(
+                            "Không tìm thấy role: " + roleId));
+            if (!"Librarian".equals(roleName)
+                    && !"Manager".equals(roleName)
+                    && !"Reader".equals(roleName)) {
+                throw new IllegalArgumentException("Role không được hỗ trợ: " + roleName);
+            }
+            if (repository.existsByUsername(username)) {
+                throw new IllegalArgumentException("Username đã được sử dụng");
+            }
+            if (repository.existsByEmail(email)) {
+                throw new IllegalArgumentException("Email đã được sử dụng");
+            }
+
+            User user = new User();
+            user.setUserId(repository.getNextUserId(roleName));
+            user.setRoleId(roleId);
+            user.setUsername(username);
+            user.setEmail(email);
+            prepareForCreate(user, password);
+            try {
+                if ("Librarian".equals(roleName)) {
+                    repository.insertLibrarian(user);
+                } else if ("Manager".equals(roleName)) {
+                    repository.insertManager(user);
+                } else {
+                    repository.insertReader(user);
+                }
+            } finally {
+                user.setPasswordHash(null);
+            }
         } catch (SQLException exception) {
-            System.err.println("Lỗi khi tạo người dùng với ID: " + exception.getMessage());
+            throw new IllegalStateException(
+                    "Không thể tạo người dùng với username: " + username, exception);
         }
     }
 
-    public void update(User user) {
-        validateForUpdate(user);
-        try {
-            repository.update(user);
-        } catch (SQLException exception) {
-            System.err.println("Lỗi khi cập nhật người dùng với ID: " + exception.getMessage());
-        }
-    }
-
-
-    public void deleteById(String userId) {
-        ServiceValidator.requireText(userId, "userId", 30);
-        try {
-            repository.deleteById(userId);
-        } catch (SQLException exception) {
-            System.err.println("Lỗi khi xóa người dùng với ID: " + exception.getMessage());
-        }
-    }
-
-    static void validateForCreate(User user) {
-        Objects.requireNonNull(user, "user không được null");
-        validateUser(user);
+    static void prepareForCreate(User user, String password) {
+        validateUserFields(user);
+        PasswordHasher.validatePassword(password);
         if (user.getStatus() == null) {
             user.setStatus(ACTIVE);
         }
         validateUserStatus(user.getStatus());
+        user.setPasswordHash(PasswordHasher.hash(password));
     }
 
-    static void validateForUpdate(User user) {
-        Objects.requireNonNull(user, "user không được null");
-        validateUser(user);
+    public void update(User user) {
+        validateUserFields(user);
         validateUserStatus(user.getStatus());
-    }
-
-    private static void validateUser(User user) {
-        ServiceValidator.requireText(user.getUserId(), "userId", 30);
-        ServiceValidator.requireText(user.getRoleId(), "roleId", 30);
-        ServiceValidator.requireText(user.getUsername(), "username", 50);
-        ServiceValidator.requireText(user.getPasswordHash(), "passwordHash", 255);
-        ServiceValidator.requireText(user.getFullName(), "fullName", 150);
-        ServiceValidator.optionalText(user.getEmail(), "email", 255);
-        if (user.getEmail() != null) {
-            ServiceValidator.email(user.getEmail(), "email");
+        try {
+            if (!repository.exists(user.getUserId())) {
+                throw new IllegalArgumentException(
+                        "Không tìm thấy người dùng với ID: " + user.getUserId());
+            }
+            int affected = repository.update(user);
+            if (affected == 0) {
+                throw new IllegalStateException("Không có dữ liệu người dùng nào được cập nhật");
+            }
+        } catch (SQLException exception) {
+            throw new IllegalStateException(
+                    "Không thể cập nhật người dùng với ID: " + user.getUserId(), exception);
         }
-        ServiceValidator.requireText(user.getPhone(), "phone", 10);
-        ServiceValidator.digitsWithLeadingZero(user.getPhone(), "phone", 10);
     }
 
-    private static void validateUserStatus(String status) {
+    public void deleteById(String userId) {
+        ServiceValidator.requireText(userId, "userId", 30);
+        try {
+            if (!repository.exists(userId)) {
+                throw new IllegalArgumentException("Không tìm thấy người dùng với ID: " + userId);
+            }
+            int affected = repository.deleteById(userId);
+            if (affected == 0) {
+                throw new IllegalStateException("Không có dữ liệu người dùng nào được xóa");
+            }
+        } catch (SQLException exception) {
+            throw new IllegalStateException(
+                    "Không thể xóa người dùng với ID: " + userId, exception);
+        }
+    }
+
+    static void validateUserFields(User user) {
+        Objects.requireNonNull(user, "Object User không được null");
+        ServiceValidator.requireText(user.getUserId(), "userId", 30);
+        ServiceValidator.requireText(user.getRoleId(), "role", 30);
+        ServiceValidator.requireText(user.getUsername(), "username", 50);
+        ServiceValidator.requireText(user.getEmail(), "email", 255);
+        ServiceValidator.email(user.getEmail(), "email");
+        ServiceValidator.optionalText(user.getFullName(), "fullName", 150);
+        ServiceValidator.optionalText(user.getPhone(), "phone", 10);
+        if (user.getPhone() != null) {
+            ServiceValidator.digitsWithLeadingZero(user.getPhone(), "phone", 10);
+        }
+    }
+
+    static void validateUserStatus(String status) {
         ServiceValidator.oneOf(status, "status", ACTIVE, RESTRICTED, LOCKED);
     }
 }

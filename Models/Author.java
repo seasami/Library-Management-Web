@@ -4,6 +4,14 @@ public class Author {
     private String authorId;
     private String authorName;
 
+    public Author() {
+    }
+
+    public Author(String authorId, String authorName) {
+        this.authorId = authorId;
+        this.authorName = authorName;
+    }
+
     public String getAuthorId() {
         return authorId;
     }

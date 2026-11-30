@@ -11,6 +11,20 @@ public class ReaderSubscription {
     private String subscriptionStatus;
     private LocalDateTime createdAt;
 
+    public ReaderSubscription() {
+    }
+
+    public ReaderSubscription(String subscriptionId, String readerId, String planId, LocalDateTime startedAt,
+            LocalDateTime expiresAt, String subscriptionStatus, LocalDateTime createdAt) {
+        this.subscriptionId = subscriptionId;
+        this.readerId = readerId;
+        this.planId = planId;
+        this.startedAt = startedAt;
+        this.expiresAt = expiresAt;
+        this.subscriptionStatus = subscriptionStatus;
+        this.createdAt = createdAt;
+    }
+
     public String getSubscriptionId() {
         return subscriptionId;
     }

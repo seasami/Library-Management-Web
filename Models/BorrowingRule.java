@@ -8,9 +8,26 @@ public class BorrowingRule {
     private String readerType;
     private Integer maxBooks;
     private Integer loanDays;
+    private Integer maxRenewals;
+    private Integer maxRenewalDays;
     private Boolean isActive;
     private String updatedBy;
     private LocalDateTime updatedAt;
+
+    public BorrowingRule() {
+    }
+
+    public BorrowingRule(String ruleId, String ruleName, String readerType, Integer maxBooks, Integer loanDays,
+            Boolean isActive, String updatedBy, LocalDateTime updatedAt) {
+        this.ruleId = ruleId;
+        this.ruleName = ruleName;
+        this.readerType = readerType;
+        this.maxBooks = maxBooks;
+        this.loanDays = loanDays;
+        this.isActive = isActive;
+        this.updatedBy = updatedBy;
+        this.updatedAt = updatedAt;
+    }
 
     public String getRuleId() {
         return ruleId;
@@ -50,6 +67,22 @@ public class BorrowingRule {
 
     public void setLoanDays(Integer loanDays) {
         this.loanDays = loanDays;
+    }
+
+    public Integer getMaxRenewals() {
+        return maxRenewals;
+    }
+
+    public void setMaxRenewals(Integer maxRenewals) {
+        this.maxRenewals = maxRenewals;
+    }
+
+    public Integer getMaxRenewalDays() {
+        return maxRenewalDays;
+    }
+
+    public void setMaxRenewalDays(Integer maxRenewalDays) {
+        this.maxRenewalDays = maxRenewalDays;
     }
 
     public Boolean getIsActive() {

@@ -5,10 +5,23 @@ import java.time.LocalDateTime;
 public class BorrowSlip {
     private String slipId;
     private String readerId;
-    private String createdBy;
+    private String reviewBy;
     private LocalDateTime borrowedAt;
     private String slipStatus;
     private String note;
+
+    public BorrowSlip() {
+    }
+
+    public BorrowSlip(String slipId, String readerId, String reviewBy, LocalDateTime borrowedAt,
+            String slipStatus, String note) {
+        this.slipId = slipId;
+        this.readerId = readerId;
+        this.reviewBy = reviewBy;
+        this.borrowedAt = borrowedAt;
+        this.slipStatus = slipStatus;
+        this.note = note;
+    }
 
     public String getSlipId() {
         return slipId;
@@ -26,12 +39,12 @@ public class BorrowSlip {
         this.readerId = readerId;
     }
 
-    public String getCreatedBy() {
-        return createdBy;
+    public String getReviewBy() {
+        return reviewBy;
     }
 
-    public void setCreatedBy(String createdBy) {
-        this.createdBy = createdBy;
+    public void setReviewBy(String reviewBy) {
+        this.reviewBy = reviewBy;
     }
 
     public LocalDateTime getBorrowedAt() {

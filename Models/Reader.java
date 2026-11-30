@@ -8,6 +8,18 @@ public class Reader extends User {
     private LocalDateTime updatedAt;
     private String citizenId;
 
+    public Reader() {
+    }
+
+    public Reader(String userId, String roleId, LocalDateTime createdAt, String username, String email,
+            String passwordHash, String fullName, String phone, String status, LocalDate dob,
+            LocalDateTime updatedAt, String citizenId) {
+        super(userId, roleId, createdAt, username, email, passwordHash, fullName, phone, status);
+        this.dob = dob;
+        this.updatedAt = updatedAt;
+        this.citizenId = citizenId;
+    }
+
     public LocalDate getDob() {
         return dob;
     }

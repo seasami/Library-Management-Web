@@ -16,6 +16,26 @@ public class Book {
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 
+    public Book() {
+    }
+
+    public Book(String bookId, String isbn, String title, String categoryId, String secondaryCategoryId,
+            String publisherId, Integer publicationYear, Integer minReaderAge, String status, String description,
+            LocalDateTime createdAt, LocalDateTime updatedAt) {
+        this.bookId = bookId;
+        this.isbn = isbn;
+        this.title = title;
+        this.categoryId = categoryId;
+        this.secondaryCategoryId = secondaryCategoryId;
+        this.publisherId = publisherId;
+        this.publicationYear = publicationYear;
+        this.minReaderAge = minReaderAge;
+        this.status = status;
+        this.description = description;
+        this.createdAt = createdAt;
+        this.updatedAt = updatedAt;
+    }
+
     public String getBookId() {
         return bookId;
     }

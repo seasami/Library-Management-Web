@@ -10,9 +10,22 @@ import java.util.Optional;
 import Models.BorrowingRule;
 
 public class BorrowingRuleRepository {
+    public boolean existsByReaderType(String readerType) throws SQLException {
+        String sql = "SELECT 1 FROM borrowing_rules "
+                + "WHERE reader_type = ? AND is_active = 1 LIMIT 1";
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, readerType);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                return resultSet.next();
+            }
+        }
+    }
+
     public Optional<BorrowingRule> findActiveByReaderType(String readerType)
             throws SQLException {
         String sql = "SELECT rule_id, rule_name, reader_type, max_books, loan_days, "
+                + "max_renewals, max_renewal_days, "
                 + "is_active, updated_by, updated_at "
                 + "FROM borrowing_rules WHERE reader_type = ? AND is_active = 1";
 
@@ -24,18 +37,18 @@ public class BorrowingRuleRepository {
                     return Optional.empty();
                 }
 
-                BorrowingRule rule = new BorrowingRule();
-                rule.setRuleId(resultSet.getString("rule_id"));
-                rule.setRuleName(resultSet.getString("rule_name"));
-                rule.setReaderType(resultSet.getString("reader_type"));
-                rule.setMaxBooks(resultSet.getInt("max_books"));
-                rule.setLoanDays(resultSet.getInt("loan_days"));
-                rule.setIsActive(resultSet.getBoolean("is_active"));
-                rule.setUpdatedBy(resultSet.getString("updated_by"));
                 Timestamp updatedAt = resultSet.getTimestamp("updated_at");
-                if (updatedAt != null) {
-                    rule.setUpdatedAt(updatedAt.toLocalDateTime());
-                }
+                BorrowingRule rule = new BorrowingRule(
+                        resultSet.getString("rule_id"),
+                        resultSet.getString("rule_name"),
+                        resultSet.getString("reader_type"),
+                        resultSet.getInt("max_books"),
+                        resultSet.getInt("loan_days"),
+                        resultSet.getBoolean("is_active"),
+                        resultSet.getString("updated_by"),
+                        updatedAt == null ? null : updatedAt.toLocalDateTime());
+                rule.setMaxRenewals(resultSet.getInt("max_renewals"));
+                rule.setMaxRenewalDays(resultSet.getInt("max_renewal_days"));
                 return Optional.of(rule);
             }
         }

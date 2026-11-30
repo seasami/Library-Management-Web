@@ -19,6 +19,13 @@ final class PasswordHasher {
     private PasswordHasher() {
     }
 
+    static void validatePassword(String password) {
+        ServiceValidator.requireText(password, "password", 128);
+        if (password.length() < 8) {
+            throw new IllegalArgumentException("Mật khẩu phải có ít nhất 8 ký tự");
+        }
+    }
+
     static String hash(String password) {
         byte[] salt = new byte[SALT_LENGTH];
         RANDOM.nextBytes(salt);

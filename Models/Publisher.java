@@ -4,6 +4,14 @@ public class Publisher {
     private String publisherId;
     private String publisherName;
 
+    public Publisher() {
+    }
+
+    public Publisher(String publisherId, String publisherName) {
+        this.publisherId = publisherId;
+        this.publisherName = publisherName;
+    }
+
     public String getPublisherId() {
         return publisherId;
     }

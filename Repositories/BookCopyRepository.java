@@ -80,7 +80,7 @@ public class BookCopyRepository {
         }
     }
 
-    public void insert(BookCopy bookCopy) throws SQLException {
+    public String insert(BookCopy bookCopy) throws SQLException {
         String sql = "INSERT INTO book_copies (copy_id, book_id, copy_code, copy_status) VALUES (?, ?, ?, ?)";
 
         try (Connection connection = DatabaseConnection.getConnection();
@@ -88,40 +88,45 @@ public class BookCopyRepository {
             bindBookCopy(statement, bookCopy);
             statement.executeUpdate();
             setGeneratedTimestamp(connection, bookCopy);
+            return bookCopy.getCopyId();
         }
     }
 
-    public void update(BookCopy bookCopy) throws SQLException {
+    public int update(BookCopy bookCopy) throws SQLException {
         String sql = "UPDATE book_copies SET book_id = ?, copy_code = ?, copy_status = ? "
                 + "WHERE copy_id = ?";
 
         try (Connection connection = DatabaseConnection.getConnection()) {
-            if (!exists(connection, bookCopy.getCopyId())) {
-                throw new SQLException("Copy ID không tồn tại: " + bookCopy.getCopyId());
-            }
             try (PreparedStatement statement = connection.prepareStatement(sql)) {
                 statement.setString(1, bookCopy.getBookId());
                 statement.setString(2, bookCopy.getCopyCode());
                 statement.setString(3, bookCopy.getCopyStatus());
                 statement.setString(4, bookCopy.getCopyId());
-                statement.executeUpdate();
+                int affected = statement.executeUpdate();
                 setGeneratedTimestamp(connection, bookCopy);
+                return affected;
             }
         }
     }
 
-    public void deleteById(String copyId) throws SQLException {
-        try (Connection connection = DatabaseConnection.getConnection()) {
-            if (!exists(connection, copyId)) {
-                throw new SQLException("Copy ID không tồn tại: " + copyId);
-            }
-        }
+    public int deleteById(String copyId) throws SQLException {
         String sql = "DELETE FROM book_copies WHERE copy_id = ?";
 
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setString(1, copyId);
-            statement.executeUpdate();
+            return statement.executeUpdate();
+        }
+    }
+
+    public boolean exists(String copyId) throws SQLException {
+        String sql = "SELECT 1 FROM book_copies WHERE copy_id = ? LIMIT 1";
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, copyId);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                return resultSet.next();
+            }
         }
     }
 
@@ -134,16 +139,13 @@ public class BookCopyRepository {
     }
 
     private static BookCopy mapBookCopy(ResultSet resultSet) throws SQLException {
-        BookCopy bookCopy = new BookCopy();
-        bookCopy.setCopyId(resultSet.getString("copy_id"));
-        bookCopy.setBookId(resultSet.getString("book_id"));
-        bookCopy.setCopyCode(resultSet.getString("copy_code"));
-        bookCopy.setCopyStatus(resultSet.getString("copy_status"));
         Timestamp createdAt = resultSet.getTimestamp("created_at");
-        if (createdAt != null) {
-            bookCopy.setCreatedAt(createdAt.toLocalDateTime());
-        }
-        return bookCopy;
+        return new BookCopy(
+                resultSet.getString("copy_id"),
+                resultSet.getString("book_id"),
+                resultSet.getString("copy_code"),
+                resultSet.getString("copy_status"),
+                createdAt == null ? null : createdAt.toLocalDateTime());
     }
 
     private static void setGeneratedTimestamp(Connection connection, BookCopy bookCopy)
@@ -162,13 +164,4 @@ public class BookCopyRepository {
         }
     }
 
-    private static boolean exists(Connection connection, String copyId) throws SQLException {
-        try (PreparedStatement statement =
-                     connection.prepareStatement("SELECT 1 FROM book_copies WHERE copy_id = ?")) {
-            statement.setString(1, copyId);
-            try (ResultSet resultSet = statement.executeQuery()) {
-                return resultSet.next();
-            }
-        }
-    }
 }

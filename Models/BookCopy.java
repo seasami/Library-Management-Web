@@ -9,6 +9,17 @@ public class BookCopy {
     private String copyStatus;
     private LocalDateTime createdAt;
 
+    public BookCopy() {
+    }
+
+    public BookCopy(String copyId, String bookId, String copyCode, String copyStatus, LocalDateTime createdAt) {
+        this.copyId = copyId;
+        this.bookId = bookId;
+        this.copyCode = copyCode;
+        this.copyStatus = copyStatus;
+        this.createdAt = createdAt;
+    }
+
     public String getCopyId() {
         return copyId;
     }

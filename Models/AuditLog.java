@@ -13,6 +13,22 @@ public class AuditLog {
     private String newValue;
     private LocalDateTime createdAt;
 
+    public AuditLog() {
+    }
+
+    public AuditLog(String logId, String actorUserId, String action, String entityType, String entityId,
+            String reason, String oldValue, String newValue, LocalDateTime createdAt) {
+        this.logId = logId;
+        this.actorUserId = actorUserId;
+        this.action = action;
+        this.entityType = entityType;
+        this.entityId = entityId;
+        this.reason = reason;
+        this.oldValue = oldValue;
+        this.newValue = newValue;
+        this.createdAt = createdAt;
+    }
+
     public String getLogId() {
         return logId;
     }

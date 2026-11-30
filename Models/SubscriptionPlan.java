@@ -10,6 +10,19 @@ public class SubscriptionPlan {
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 
+    public SubscriptionPlan() {
+    }
+
+    public SubscriptionPlan(String planId, String planName, Integer durationMonths, Boolean isActive,
+            LocalDateTime createdAt, LocalDateTime updatedAt) {
+        this.planId = planId;
+        this.planName = planName;
+        this.durationMonths = durationMonths;
+        this.isActive = isActive;
+        this.createdAt = createdAt;
+        this.updatedAt = updatedAt;
+    }
+
     public String getPlanId() {
         return planId;
     }
