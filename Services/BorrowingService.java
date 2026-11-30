@@ -449,21 +449,4 @@ public class BorrowingService {
                     "Độc giả chưa đủ tuổi để mượn sách này.");
         }
     }
-
-    // tạo hàm main, đã có sẵn reader với username: seasami, pass: 12345678
-    // lib username: lib4, pass: password123
-    // thực hiện việc tạo phiếu mượn, duyệt phiếu mượn, xác nhận đã giao sách, và trả sách
-    public static void main(String[] args) {
-        AuthService authService = new AuthService();
-        BorrowingService borrowingService = new BorrowingService(authService);
-        try {
-            // Đăng nhập với tài khoản thủ thư
-            authService.login("lib4", "password123");
-            // Trả sách
-            borrowingService.returnCopy("CP002", "good", "Trả đúng hạn");
-            System.out.println("Độc giả đã trả sách thành công.");
-        } catch (Exception e) {
-            System.err.println("Có lỗi xảy ra: " + e.getMessage());
-        }
-    }
 }
