@@ -46,18 +46,18 @@ public class BorrowingService {
                 Objects.requireNonNull(ruleRepository, "Object BorrowingRule Repository không được null");
     }
 
-    public BorrowDetail borrowCopy(String copyId) {
-        return borrowCopy(copyId, LocalDate.now());
+    public BorrowDetail borrowBook(String bookId) {
+        return borrowBook(bookId, LocalDate.now());
     }
 
-    public BorrowDetail borrowCopy(String copyId, LocalDate borrowDate) {
+    public BorrowDetail borrowBook(String bookId, LocalDate borrowDate) {
         String readerId = authService.requireReader();
-        ServiceValidator.requireText(copyId, "copyId", 5);
+        ServiceValidator.requireText(bookId, "bookId", 20);
         LocalDate effectiveBorrowDate = borrowDate == null ? LocalDate.now() : borrowDate;
-        return createRequest(readerId, copyId, effectiveBorrowDate);
+        return createRequest(readerId, bookId, effectiveBorrowDate);
     }
 
-    private BorrowDetail createRequest(String readerId, String copyId, LocalDate borrowDate) {
+    private BorrowDetail createRequest(String readerId, String bookId, LocalDate borrowDate) {
         try {
             Reader reader = readerRepository.findById(readerId)
                     .orElseThrow(() -> new IllegalArgumentException(
@@ -67,10 +67,27 @@ public class BorrowingService {
             }
 
             validateBorrowDate(borrowDate, LocalDate.now());
-            Repositories.BorrowRepository.CopyAvailability availability =
-                    borrowRepository.findCopyAvailability(copyId)
+            String existingSlipStatus = borrowRepository
+                    .findActiveSlipStatus(readerId, bookId)
+                    .orElse(null);
+            if ("pending".equals(existingSlipStatus)) {
+                throw new IllegalStateException(
+                        "Yêu cầu mượn của độc giả đang chờ duyệt");
+            }
+            if ("approved".equals(existingSlipStatus)
+                    || "borrowed".equals(existingSlipStatus)) {
+                throw new IllegalStateException(
+                        "Độc giả không được mượn nhiều hơn 1 bản sao của cùng một tựa sách");
+            }
+            if (existingSlipStatus != null) {
+                throw new IllegalStateException(
+                        "Không thể gửi yêu cầu mượn: trạng thái phiếu mượn không hợp lệ");
+            }
+
+            Repositories.BorrowRepository.BookAvailability availability =
+                    borrowRepository.findBookAvailability(bookId)
                             .orElseThrow(() -> new IllegalArgumentException(
-                                    "Không tìm thấy bản sao: " + copyId));
+                                    "Không tìm thấy tựa sách: " + bookId));
             if (!"active".equals(availability.getBookStatus())) {
                 throw new IllegalStateException("Tựa sách không hoạt động");
             }
@@ -84,11 +101,13 @@ public class BorrowingService {
             BorrowingRule rule = findCurrentRule(readerId, borrowedAt);
             LocalDateTime dueAt = borrowedAt.plusDays(rule.getLoanDays());
             String slipId = borrowRepository.createSlip(
-                    readerId, availableCopyId, borrowedAt, dueAt);
+                    readerId, bookId, availableCopyId, borrowedAt, dueAt);
             return findSlipDetail(slipId);
         } catch (SQLException exception) {
             throw new IllegalStateException(
-                    "Không thể gửi yêu cầu mượn cho bản sao với ID: " + copyId, exception);
+                    "Không thể gửi yêu cầu mượn cho tựa sách với ID: " + bookId
+                            + ". Nguyên nhân từ cơ sở dữ liệu: " + exception.getMessage(),
+                    exception);
         }
     }
 
@@ -103,14 +122,14 @@ public class BorrowingService {
             validateBorrowingLimit(slip.getReaderId(), rule.getMaxBooks());
             Models.BorrowDetail detail = findSlipDetail(slipId);
             validateMinimumAge(reader, detail.getCopyId());
-            validateCopyStatus(detail.getCopyId(), "available");
+            validateCopyStatus(detail.getCopyId(), "pending");
             if (borrowRepository.approveRequest(slipId, reviewerId) == 0) {
                 throw new IllegalStateException(
                         "Không thể phê duyệt: yêu cầu hoặc bản sao đã được cập nhật");
             }
         } catch (SQLException exception) {
             throw new IllegalStateException(
-                    "Không thể phê duyệt yêu cầu mượn: " + slipId, exception);
+                    "Không thể phê duyệt yêu cầu mượn: " + slipId + ". Nguyên nhân từ cơ sở dữ liệu: " + exception.getMessage(), exception);
         }
     }
 

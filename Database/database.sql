@@ -190,7 +190,7 @@ CREATE TABLE IF NOT EXISTS `book_copy` (
   `copy_id` VARCHAR(5) NOT NULL,
   `book_id` VARCHAR(20) NOT NULL,
   `copy_code` VARCHAR(50) NOT NULL,
-  `copy_status` ENUM('available', 'reserved', 'borrowed', 'maintenance', 'retired')
+  `copy_status` ENUM('available', 'pending', 'reserved', 'borrowed', 'maintenance', 'retired')
     NOT NULL DEFAULT 'available',
   `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`copy_id`),

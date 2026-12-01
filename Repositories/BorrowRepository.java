@@ -119,6 +119,60 @@ public class BorrowRepository {
         }
     }
 
+    public java.util.Optional<BookAvailability> findBookAvailability(String bookId)
+            throws SQLException {
+        String sql = "SELECT b.status AS book_status, "
+                + "(SELECT COUNT(*) FROM book_copy available_copy "
+                + "WHERE available_copy.book_id = b.book_id "
+                + "AND available_copy.copy_status = 'available' "
+                + "AND NOT EXISTS (SELECT 1 FROM borrow_detail d "
+                + "JOIN borrow_slip s ON s.slip_id = d.slip_id "
+                + "WHERE d.copy_id = available_copy.copy_id "
+                + "AND d.returned_at IS NULL AND s.slip_status = 'borrowed')) "
+                + "AS available_copies, "
+                + "(SELECT available_copy.copy_id FROM book_copy available_copy "
+                + "WHERE available_copy.book_id = b.book_id "
+                + "AND available_copy.copy_status = 'available' "
+                + "AND NOT EXISTS (SELECT 1 FROM borrow_detail d "
+                + "JOIN borrow_slip s ON s.slip_id = d.slip_id "
+                + "WHERE d.copy_id = available_copy.copy_id "
+                + "AND d.returned_at IS NULL AND s.slip_status = 'borrowed') "
+                + "ORDER BY available_copy.copy_id LIMIT 1) AS available_copy_id "
+                + "FROM book b WHERE b.book_id = ?";
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, bookId);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                return resultSet.next()
+                        ? java.util.Optional.of(new BookAvailability(
+                                resultSet.getString("book_status"),
+                                resultSet.getInt("available_copies"),
+                                resultSet.getString("available_copy_id")))
+                        : java.util.Optional.empty();
+            }
+        }
+    }
+
+    public java.util.Optional<String> findActiveSlipStatus(String readerId, String bookId)
+            throws SQLException {
+        String sql = "SELECT s.slip_status FROM borrow_slip s "
+                + "JOIN borrow_detail d ON d.slip_id = s.slip_id "
+                + "JOIN book_copy bc ON bc.copy_id = d.copy_id "
+                + "WHERE s.reader_id = ? AND bc.book_id = ? "
+                + "AND s.slip_status NOT IN ('returned', 'reject') "
+                + "ORDER BY s.requested_at DESC, s.slip_id DESC LIMIT 1";
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, readerId);
+            statement.setString(2, bookId);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                return resultSet.next()
+                        ? java.util.Optional.of(resultSet.getString("slip_status"))
+                        : java.util.Optional.empty();
+            }
+        }
+    }
+
     public boolean exists(String copyId) throws SQLException {
         String sql = "SELECT 1 FROM book_copy WHERE copy_id = ? LIMIT 1";
         try (Connection connection = DatabaseConnection.getConnection();
@@ -478,17 +532,45 @@ public class BorrowRepository {
 
     public String createSlip(
             String readerId,
+            String bookId,
             String copyId,
             LocalDateTime borrowedAt,
             LocalDateTime dueAt) throws SQLException {
         try (Connection connection = DatabaseConnection.getConnection()) {
             connection.setAutoCommit(false);
             try {
-                String slipId = getNextId(connection, "borrow_slips", "slip_id", "S");
+                String bookStatus;
+                try (PreparedStatement statement = connection.prepareStatement(
+                        "SELECT status FROM book WHERE book_id = ? FOR UPDATE")) {
+                    statement.setString(1, bookId);
+                    try (ResultSet resultSet = statement.executeQuery()) {
+                        if (!resultSet.next()) {
+                            throw new IllegalArgumentException(
+                                    "Không tìm thấy tựa sách: " + bookId);
+                        }
+                        bookStatus = resultSet.getString("status");
+                    }
+                }
+                if (!"active".equals(bookStatus)) {
+                    throw new IllegalStateException("Tựa sách không hoạt động");
+                }
+
+                String reserveCopySql = "UPDATE book_copy SET copy_status = 'pending' "
+                        + "WHERE copy_id = ? AND book_id = ? AND copy_status = 'available'";
+                try (PreparedStatement statement = connection.prepareStatement(reserveCopySql)) {
+                    statement.setString(1, copyId);
+                    statement.setString(2, bookId);
+                    if (statement.executeUpdate() == 0) {
+                        throw new IllegalStateException(
+                                "Bản sao đã được giữ hoặc không còn khả dụng: " + copyId);
+                    }
+                }
+
+                String slipId = getNextId(connection, "borrow_slip", "slip_id", "S");
                 BorrowSlip slip = new BorrowSlip(
                         slipId, readerId, null, borrowedAt, "pending", null);
                 BorrowDetail detail = new BorrowDetail(
-                        getNextId(connection, "borrow_details", "detail_id", "D"),
+                        getNextId(connection, "borrow_detail", "detail_id", "D"),
                         slipId,
                         copyId,
                         dueAt,
@@ -534,7 +616,7 @@ public class BorrowRepository {
                 int copyRows;
                 try (PreparedStatement statement = connection.prepareStatement(
                         "UPDATE book_copy SET copy_status = 'reserved' "
-                                + "WHERE copy_id = ? AND copy_status = 'available'")) {
+                                + "WHERE copy_id = ? AND copy_status = 'pending'")) {
                     statement.setString(1, copyId);
                     copyRows = statement.executeUpdate();
                 }
@@ -553,14 +635,53 @@ public class BorrowRepository {
     }
 
     public int rejectRequest(String slipId, String reviewerId, String note) throws SQLException {
-        String sql = "UPDATE borrow_slip SET slip_status = 'reject', review_by = ?, note = ? "
-                + "WHERE slip_id = ? AND slip_status = 'pending'";
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setString(1, reviewerId);
-            statement.setString(2, note);
-            statement.setString(3, slipId);
-            return statement.executeUpdate();
+        try (Connection connection = DatabaseConnection.getConnection()) {
+            connection.setAutoCommit(false);
+            try {
+                String copyId = findCopyId(connection, slipId);
+                if (copyId == null) {
+                    throw new IllegalStateException(
+                            "Phiếu mượn không có chi tiết bản sao: " + slipId);
+                }
+
+                int slipRows;
+                String rejectSql = "UPDATE borrow_slip "
+                        + "SET slip_status = 'reject', review_by = ?, note = ? "
+                        + "WHERE slip_id = ? AND slip_status = 'pending'";
+                try (PreparedStatement statement = connection.prepareStatement(rejectSql)) {
+                    statement.setString(1, reviewerId);
+                    statement.setString(2, note);
+                    statement.setString(3, slipId);
+                    slipRows = statement.executeUpdate();
+                }
+                if (slipRows == 0) {
+                    connection.rollback();
+                    return 0;
+                }
+
+                int copyRows;
+                try (PreparedStatement statement = connection.prepareStatement(
+                        "UPDATE book_copy SET copy_status = 'available' "
+                                + "WHERE copy_id = ? AND copy_status = 'pending'")) {
+                    statement.setString(1, copyId);
+                    copyRows = statement.executeUpdate();
+                }
+                if (copyRows == 0) {
+                    String copyStatus = findCopyStatus(connection, copyId);
+                    if (!"available".equals(copyStatus)) {
+                        throw new IllegalStateException(
+                                "Không thể từ chối phiếu mượn vì bản sao "
+                                        + copyId + " đang ở trạng thái "
+                                        + (copyStatus == null ? "không tồn tại" : copyStatus));
+                    }
+                }
+
+                connection.commit();
+                return slipRows;
+            } catch (SQLException | RuntimeException exception) {
+                rollback(connection, exception);
+                throw exception;
+            }
         }
     }
 
@@ -706,6 +827,17 @@ public class BorrowRepository {
         }
     }
 
+    private static String findCopyStatus(Connection connection, String copyId)
+            throws SQLException {
+        try (PreparedStatement statement =
+                connection.prepareStatement("SELECT copy_status FROM book_copy WHERE copy_id = ?")) {
+            statement.setString(1, copyId);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                return resultSet.next() ? resultSet.getString("copy_status") : null;
+            }
+        }
+    }
+
     private static void insertSlip(Connection connection, BorrowSlip slip) throws SQLException {
         String sql = "INSERT INTO borrow_slip "
                 + "(slip_id, reader_id, review_by, borrowed_at, slip_status, note) "
@@ -717,7 +849,7 @@ public class BorrowRepository {
             if (slip.getBorrowedAt() == null) {
                 statement.setNull(4, java.sql.Types.TIMESTAMP);
             } else {
-                statement.setTimestamp(4, Timestamp.valueOf(slip.getBorrowedAt()));
+                statement.setObject(4, slip.getBorrowedAt());
             }
             statement.setString(5, slip.getSlipStatus());
             statement.setString(6, slip.getNote());
@@ -766,6 +898,30 @@ public class BorrowRepository {
 
         public String getCopyStatus() {
             return copyStatus;
+        }
+
+        public int getAvailableCopies() {
+            return availableCopies;
+        }
+
+        public String getAvailableCopyId() {
+            return availableCopyId;
+        }
+    }
+
+    public static final class BookAvailability {
+        private final String bookStatus;
+        private final int availableCopies;
+        private final String availableCopyId;
+
+        public BookAvailability(String bookStatus, int availableCopies, String availableCopyId) {
+            this.bookStatus = bookStatus;
+            this.availableCopies = availableCopies;
+            this.availableCopyId = availableCopyId;
+        }
+
+        public String getBookStatus() {
+            return bookStatus;
         }
 
         public int getAvailableCopies() {
