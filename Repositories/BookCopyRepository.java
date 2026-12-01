@@ -14,7 +14,7 @@ import Models.BookCopy;
 public class BookCopyRepository {
     public List<BookCopy> all() throws SQLException {
         String sql = "SELECT copy_id, book_id, copy_code, copy_status, created_at "
-                + "FROM book_copies ORDER BY copy_id";
+                + "FROM book_copy ORDER BY copy_id";
         List<BookCopy> bookCopies = new ArrayList<>();
 
         try (Connection connection = DatabaseConnection.getConnection();
@@ -28,7 +28,7 @@ public class BookCopyRepository {
     }
 
     public int getNextCopyIdSequence() throws SQLException {
-        String sql = "SELECT copy_id FROM book_copies "
+        String sql = "SELECT copy_id FROM book_copy "
                 + "WHERE copy_id REGEXP '^CP[0-9]{3}$'";
         int maxSequence = 0;
 
@@ -44,7 +44,7 @@ public class BookCopyRepository {
     }
 
     public int getNextCopyCodeSequence(String bookId) throws SQLException {
-        String sql = "SELECT copy_code FROM book_copies WHERE book_id = ?";
+        String sql = "SELECT copy_code FROM book_copy WHERE book_id = ?";
         String prefix = "LIB-" + bookId + "-";
         int maxSequence = 0;
 
@@ -67,7 +67,7 @@ public class BookCopyRepository {
     }
 
     public Optional<BookCopy> findById(String copyId) throws SQLException {
-        String sql = "SELECT copy_id, book_id, copy_code, copy_status, created_at FROM book_copies WHERE copy_id = ?";
+        String sql = "SELECT copy_id, book_id, copy_code, copy_status, created_at FROM book_copy WHERE copy_id = ?";
 
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
@@ -81,7 +81,7 @@ public class BookCopyRepository {
     }
 
     public String insert(BookCopy bookCopy) throws SQLException {
-        String sql = "INSERT INTO book_copies (copy_id, book_id, copy_code, copy_status) VALUES (?, ?, ?, ?)";
+        String sql = "INSERT INTO book_copy (copy_id, book_id, copy_code, copy_status) VALUES (?, ?, ?, ?)";
 
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
@@ -93,7 +93,7 @@ public class BookCopyRepository {
     }
 
     public int update(BookCopy bookCopy) throws SQLException {
-        String sql = "UPDATE book_copies SET book_id = ?, copy_code = ?, copy_status = ? "
+        String sql = "UPDATE book_copy SET book_id = ?, copy_code = ?, copy_status = ? "
                 + "WHERE copy_id = ?";
 
         try (Connection connection = DatabaseConnection.getConnection()) {
@@ -110,7 +110,7 @@ public class BookCopyRepository {
     }
 
     public int deleteById(String copyId) throws SQLException {
-        String sql = "DELETE FROM book_copies WHERE copy_id = ?";
+        String sql = "DELETE FROM book_copy WHERE copy_id = ?";
 
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
@@ -120,7 +120,7 @@ public class BookCopyRepository {
     }
 
     public boolean exists(String copyId) throws SQLException {
-        String sql = "SELECT 1 FROM book_copies WHERE copy_id = ? LIMIT 1";
+        String sql = "SELECT 1 FROM book_copy WHERE copy_id = ? LIMIT 1";
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setString(1, copyId);
@@ -150,7 +150,7 @@ public class BookCopyRepository {
 
     private static void setGeneratedTimestamp(Connection connection, BookCopy bookCopy)
             throws SQLException {
-        String sql = "SELECT created_at FROM book_copies WHERE copy_id = ?";
+        String sql = "SELECT created_at FROM book_copy WHERE copy_id = ?";
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setString(1, bookCopy.getCopyId());
             try (ResultSet resultSet = statement.executeQuery()) {

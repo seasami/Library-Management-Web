@@ -11,7 +11,7 @@ import Models.BorrowingRule;
 
 public class BorrowingRuleRepository {
     public boolean existsByReaderType(String readerType) throws SQLException {
-        String sql = "SELECT 1 FROM borrowing_rules "
+        String sql = "SELECT 1 FROM borrowing_rule "
                 + "WHERE reader_type = ? AND is_active = 1 LIMIT 1";
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
@@ -27,7 +27,7 @@ public class BorrowingRuleRepository {
         String sql = "SELECT rule_id, rule_name, reader_type, max_books, loan_days, "
                 + "max_renewals, max_renewal_days, "
                 + "is_active, updated_by, updated_at "
-                + "FROM borrowing_rules WHERE reader_type = ? AND is_active = 1";
+                + "FROM borrowing_rule WHERE reader_type = ? AND is_active = 1";
 
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {

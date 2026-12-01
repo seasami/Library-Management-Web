@@ -4,13 +4,13 @@ import java.time.LocalDateTime;
 
 public class Book {
     private String bookId;
-    private String isbn;
     private String title;
     private String categoryId;
     private String secondaryCategoryId;
     private String publisherId;
     private Integer publicationYear;
     private Integer minReaderAge;
+    private int availableCopies;
     private String status;
     private String description;
     private LocalDateTime createdAt;
@@ -19,11 +19,10 @@ public class Book {
     public Book() {
     }
 
-    public Book(String bookId, String isbn, String title, String categoryId, String secondaryCategoryId,
+    public Book(String bookId, String title, String categoryId, String secondaryCategoryId,
             String publisherId, Integer publicationYear, Integer minReaderAge, String status, String description,
             LocalDateTime createdAt, LocalDateTime updatedAt) {
         this.bookId = bookId;
-        this.isbn = isbn;
         this.title = title;
         this.categoryId = categoryId;
         this.secondaryCategoryId = secondaryCategoryId;
@@ -42,14 +41,6 @@ public class Book {
 
     public void setBookId(String bookId) {
         this.bookId = bookId;
-    }
-
-    public String getIsbn() {
-        return isbn;
-    }
-
-    public void setIsbn(String isbn) {
-        this.isbn = isbn;
     }
 
     public String getTitle() {
@@ -98,6 +89,14 @@ public class Book {
 
     public void setMinReaderAge(Integer minReaderAge) {
         this.minReaderAge = minReaderAge;
+    }
+
+    public int getAvailableCopies() {
+        return availableCopies;
+    }
+
+    public void setAvailableCopies(int availableCopies) {
+        this.availableCopies = availableCopies;
     }
 
     public String getStatus() {

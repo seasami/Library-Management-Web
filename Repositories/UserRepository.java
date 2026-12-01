@@ -13,17 +13,44 @@ import java.util.Optional;
 import Models.User;
 
 public class UserRepository {
+
     public List<User> all() throws SQLException {
-        return findAll();
+        String sql = "SELECT user_id, role_id, created_at, updated_at, username, email, "
+                + "password_hash, full_name, phone, status FROM `user` ORDER BY user_id";
+        List<User> users = new ArrayList<>();
+
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql);
+             ResultSet resultSet = statement.executeQuery()) {
+            while (resultSet.next()) {
+                users.add(mapUser(resultSet));
+            }
+        }
+        return users;
     }
 
     public Optional<User> findByUsername(String username) throws SQLException {
-        String sql = "SELECT user_id, role_id, created_at, username, email, "
-                + "password_hash, full_name, phone, status FROM users WHERE username = ?";
+        String sql = "SELECT user_id, role_id, created_at, updated_at, username, email, "
+                + "password_hash, full_name, phone, status FROM `user` WHERE username = ?";
 
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setString(1, username);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                return resultSet.next()
+                        ? Optional.of(mapUser(resultSet))
+                        : Optional.empty();
+            }
+        }
+    }
+
+    public Optional<User> findById(String userId) throws SQLException {
+        String sql = "SELECT user_id, role_id, created_at, updated_at, username, email, "
+                + "password_hash, full_name, phone, status FROM `user` WHERE user_id = ?";
+
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, userId);
             try (ResultSet resultSet = statement.executeQuery()) {
                 return resultSet.next()
                         ? Optional.of(mapUser(resultSet))
@@ -41,7 +68,7 @@ public class UserRepository {
     }
 
     private boolean existsByColumn(String column, String value) throws SQLException {
-        String sql = "SELECT 1 FROM users WHERE " + column + " = ? LIMIT 1";
+        String sql = "SELECT 1 FROM `user` WHERE " + column + " = ? LIMIT 1";
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setString(1, value);
@@ -52,7 +79,7 @@ public class UserRepository {
     }
 
     public Optional<String> findRoleIdByName(String roleName) throws SQLException {
-        String sql = "SELECT role_id FROM roles WHERE role_name = ?";
+        String sql = "SELECT role_id FROM `role` WHERE role_name = ?";
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setString(1, roleName);
@@ -65,7 +92,7 @@ public class UserRepository {
     }
 
     public Optional<String> findRoleNameById(String roleId) throws SQLException {
-        String sql = "SELECT role_name FROM roles WHERE role_id = ?";
+        String sql = "SELECT role_name FROM `role` WHERE role_id = ?";
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setString(1, roleId);
@@ -84,7 +111,7 @@ public class UserRepository {
             case "Reader" -> "R";
             default -> "";
         };
-        String sql = "SELECT user_id FROM users WHERE user_id REGEXP ?";
+        String sql = "SELECT user_id FROM `user` WHERE user_id REGEXP ?";
         int maxSequence = 0;
 
         try (Connection connection = DatabaseConnection.getConnection();
@@ -101,38 +128,8 @@ public class UserRepository {
         return String.format(java.util.Locale.ROOT, "%s%03d", prefix, maxSequence + 1);
     }
 
-    public Optional<User> findById(String userId) throws SQLException {
-        String sql = "SELECT user_id, role_id, created_at, username, email, "
-                + "password_hash, full_name, phone, status FROM users WHERE user_id = ?";
-
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setString(1, userId);
-            try (ResultSet resultSet = statement.executeQuery()) {
-                return resultSet.next()
-                        ? Optional.of(mapUser(resultSet))
-                        : Optional.empty();
-            }
-        }
-    }
-
-    public List<User> findAll() throws SQLException {
-        String sql = "SELECT user_id, role_id, created_at, username, email, "
-                + "password_hash, full_name, phone, status FROM users ORDER BY user_id";
-        List<User> users = new ArrayList<>();
-
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql);
-             ResultSet resultSet = statement.executeQuery()) {
-            while (resultSet.next()) {
-                users.add(mapUser(resultSet));
-            }
-        }
-        return users;
-    }
-
     public String insert(User user) throws SQLException {
-        String sql = "INSERT INTO users (user_id, role_id, username, email, password_hash, "
+        String sql = "INSERT INTO `user` (user_id, role_id, username, email, password_hash, "
                 + "full_name, phone, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
 
         try (Connection connection = DatabaseConnection.getConnection()) {
@@ -143,22 +140,22 @@ public class UserRepository {
 
     public String insertLibrarian(User user) throws SQLException {
         return insertWithProfile(
-                user, "INSERT INTO librarians (user_id) VALUES (?)");
+                user, "INSERT INTO librarian (user_id) VALUES (?)");
     }
 
     public String insertManager(User user) throws SQLException {
         return insertWithProfile(
-                user, "INSERT INTO managers (user_id) VALUES (?)");
+                user, "INSERT INTO manager (user_id) VALUES (?)");
     }
 
     public String insertReader(User user) throws SQLException {
         return insertWithProfile(
-                user, "INSERT INTO readers (user_id) VALUES (?)");
+                user, "INSERT INTO reader (user_id) VALUES (?)");
     }
 
     private String insertWithProfile(User user, String insertProfileSql)
             throws SQLException {
-        String insertUserSql = "INSERT INTO users (user_id, role_id, username, email, password_hash, "
+        String insertUserSql = "INSERT INTO `user` (user_id, role_id, username, email, password_hash, "
                 + "full_name, phone, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
         try (Connection connection = DatabaseConnection.getConnection()) {
             connection.setAutoCommit(false);
@@ -183,7 +180,7 @@ public class UserRepository {
     }
 
     public int update(User user) throws SQLException {
-        String sql = "UPDATE users SET role_id = ?, username = ?, email = ?, "
+        String sql = "UPDATE `user` SET role_id = ?, username = ?, email = ?, "
                 + "full_name = ?, phone = ?, status = ? WHERE user_id = ?";
 
         try (Connection connection = DatabaseConnection.getConnection()) {
@@ -197,7 +194,7 @@ public class UserRepository {
     public int updatePasswordHash(
             String userId, String currentPasswordHash, String newPasswordHash)
             throws SQLException {
-        String sql = "UPDATE users SET password_hash = ? "
+        String sql = "UPDATE `user` SET password_hash = ? "
                 + "WHERE user_id = ? AND password_hash = ?";
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
@@ -209,7 +206,7 @@ public class UserRepository {
     }
 
     public int deleteById(String userId) throws SQLException {
-        String sql = "DELETE FROM users WHERE user_id = ?";
+        String sql = "DELETE FROM `user` WHERE user_id = ?";
 
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
@@ -219,7 +216,7 @@ public class UserRepository {
     }
 
     public boolean exists(String userId) throws SQLException {
-        String sql = "SELECT 1 FROM users WHERE user_id = ? LIMIT 1";
+        String sql = "SELECT 1 FROM `user` WHERE user_id = ? LIMIT 1";
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setString(1, userId);
@@ -242,13 +239,18 @@ public class UserRepository {
             statement.executeUpdate();
         }
         try (PreparedStatement statement =
-                     connection.prepareStatement("SELECT created_at FROM users WHERE user_id = ?")) {
+                     connection.prepareStatement(
+                             "SELECT created_at, updated_at FROM `user` WHERE user_id = ?")) {
             statement.setString(1, user.getUserId());
             try (ResultSet resultSet = statement.executeQuery()) {
                 if (resultSet.next()) {
                     Timestamp createdAt = resultSet.getTimestamp("created_at");
                     if (createdAt != null) {
                         user.setCreatedAt(createdAt.toLocalDateTime());
+                    }
+                    Timestamp updatedAt = resultSet.getTimestamp("updated_at");
+                    if (updatedAt != null) {
+                        user.setUpdatedAt(updatedAt.toLocalDateTime());
                     }
                 }
             }
@@ -267,10 +269,12 @@ public class UserRepository {
 
     static User mapUser(ResultSet resultSet) throws SQLException {
         Timestamp createdAt = resultSet.getTimestamp("created_at");
+        Timestamp updatedAt = resultSet.getTimestamp("updated_at");
         return new User(
                 resultSet.getString("user_id"),
                 resultSet.getString("role_id"),
                 createdAt == null ? LocalDateTime.now() : createdAt.toLocalDateTime(),
+                updatedAt == null ? LocalDateTime.now() : updatedAt.toLocalDateTime(),
                 resultSet.getString("username"),
                 resultSet.getString("email"),
                 resultSet.getString("password_hash"),

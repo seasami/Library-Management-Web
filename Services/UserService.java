@@ -3,7 +3,6 @@ package Services;
 import Repositories.UserRepository;
 
 import java.sql.SQLException;
-import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -34,11 +33,13 @@ public class UserService {
         }
     }
 
-    public List<User> findAll() {
+    public Optional<User> findByUsername(String username) {
+        ServiceValidator.requireText(username, "username", 50);
         try {
-            return repository.findAll();
+            return repository.findByUsername(username);
         } catch (SQLException exception) {
-            throw new IllegalStateException("Không thể tìm kiếm tất cả người dùng", exception);
+            throw new IllegalStateException(
+                    "Không thể tìm kiếm người dùng với username: " + username, exception);
         }
     }
 

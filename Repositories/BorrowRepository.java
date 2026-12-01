@@ -18,7 +18,7 @@ import Models.RenewalRequest;
 public class BorrowRepository {
     public List<BorrowSlip> all() throws SQLException {
         String sql = "SELECT slip_id, reader_id, review_by, borrowed_at, slip_status, note "
-                + "FROM borrow_slips ORDER BY slip_id";
+                + "FROM borrow_slip ORDER BY slip_id";
         List<BorrowSlip> borrowSlips = new ArrayList<>();
 
         try (Connection connection = DatabaseConnection.getConnection();
@@ -40,8 +40,8 @@ public class BorrowRepository {
     }
 
     public OptionalInt findMinimumAgeForCopy(String copyId) throws SQLException {
-        String sql = "SELECT b.min_reader_age FROM book_copies bc "
-                + "JOIN books b ON b.book_id = bc.book_id WHERE bc.copy_id = ?";
+        String sql = "SELECT b.min_reader_age FROM book_copy bc "
+                + "JOIN book b ON b.book_id = bc.book_id WHERE bc.copy_id = ?";
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setString(1, copyId);
@@ -55,7 +55,7 @@ public class BorrowRepository {
 
     public boolean hasActiveSubscription(String readerId, LocalDateTime at)
             throws SQLException {
-        String sql = "SELECT 1 FROM reader_subscriptions WHERE reader_id = ? "
+        String sql = "SELECT 1 FROM reader_subscription WHERE reader_id = ? "
                 + "AND subscription_status = 'active' AND started_at <= ? "
                 + "AND expires_at > ? LIMIT 1";
         try (Connection connection = DatabaseConnection.getConnection();
@@ -71,7 +71,7 @@ public class BorrowRepository {
     }
 
     public int countActiveSlips(String readerId) throws SQLException {
-        String sql = "SELECT COUNT(DISTINCT s.slip_id) FROM borrow_slips s "
+        String sql = "SELECT COUNT(DISTINCT s.slip_id) FROM borrow_slip s "
                 + "WHERE s.reader_id = ? AND s.slip_status IN ('approved', 'borrowed')";
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
@@ -85,8 +85,24 @@ public class BorrowRepository {
 
     public java.util.Optional<CopyAvailability> findCopyAvailability(String copyId)
             throws SQLException {
-        String sql = "SELECT b.status AS book_status, bc.copy_status "
-                + "FROM book_copies bc JOIN books b ON b.book_id = bc.book_id "
+        String sql = "SELECT b.status AS book_status, bc.copy_status, "
+                + "(SELECT COUNT(*) FROM book_copy available_copy "
+                + "WHERE available_copy.book_id = b.book_id "
+                + "AND available_copy.copy_status = 'available' "
+                + "AND NOT EXISTS (SELECT 1 FROM borrow_detail d "
+                + "JOIN borrow_slip s ON s.slip_id = d.slip_id "
+                + "WHERE d.copy_id = available_copy.copy_id "
+                + "AND d.returned_at IS NULL AND s.slip_status = 'borrowed')) "
+                + "AS available_copies, "
+                + "(SELECT available_copy.copy_id FROM book_copy available_copy "
+                + "WHERE available_copy.book_id = b.book_id "
+                + "AND available_copy.copy_status = 'available' "
+                + "AND NOT EXISTS (SELECT 1 FROM borrow_detail d "
+                + "JOIN borrow_slip s ON s.slip_id = d.slip_id "
+                + "WHERE d.copy_id = available_copy.copy_id "
+                + "AND d.returned_at IS NULL AND s.slip_status = 'borrowed') "
+                + "ORDER BY available_copy.copy_id LIMIT 1) AS available_copy_id "
+                + "FROM book_copy bc JOIN book b ON b.book_id = bc.book_id "
                 + "WHERE bc.copy_id = ?";
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
@@ -95,14 +111,16 @@ public class BorrowRepository {
                 return resultSet.next()
                         ? java.util.Optional.of(new CopyAvailability(
                                 resultSet.getString("book_status"),
-                                resultSet.getString("copy_status")))
+                                resultSet.getString("copy_status"),
+                                resultSet.getInt("available_copies"),
+                                resultSet.getString("available_copy_id")))
                         : java.util.Optional.empty();
             }
         }
     }
 
     public boolean exists(String copyId) throws SQLException {
-        String sql = "SELECT 1 FROM book_copies WHERE copy_id = ? LIMIT 1";
+        String sql = "SELECT 1 FROM book_copy WHERE copy_id = ? LIMIT 1";
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setString(1, copyId);
@@ -117,8 +135,8 @@ public class BorrowRepository {
         String sql = "SELECT d.detail_id, d.slip_id, d.copy_id, d.due_at, "
                 + "d.renewal_count, d.returned_at, d.return_condition, "
                 + "d.return_confirmed_by, d.note "
-                + "FROM borrow_details d "
-                + "JOIN borrow_slips s ON s.slip_id = d.slip_id "
+                + "FROM borrow_detail d "
+                + "JOIN borrow_slip s ON s.slip_id = d.slip_id "
                 + "WHERE d.copy_id = ? AND (? IS NULL OR s.reader_id = ?) "
                 + "AND s.slip_status = 'borrowed' AND d.returned_at IS NULL "
                 + "ORDER BY d.due_at LIMIT 1";
@@ -150,7 +168,7 @@ public class BorrowRepository {
 
     public java.util.Optional<BorrowSlip> findSlipById(String slipId) throws SQLException {
         String sql = "SELECT slip_id, reader_id, review_by, borrowed_at, slip_status, note "
-                + "FROM borrow_slips WHERE slip_id = ?";
+                + "FROM borrow_slip WHERE slip_id = ?";
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setString(1, slipId);
@@ -174,7 +192,7 @@ public class BorrowRepository {
             throws SQLException {
         String sql = "SELECT detail_id, slip_id, copy_id, due_at, renewal_count, "
                 + "returned_at, return_condition, return_confirmed_by, note "
-                + "FROM borrow_details WHERE slip_id = ? ORDER BY detail_id LIMIT 1";
+                + "FROM borrow_detail WHERE slip_id = ? ORDER BY detail_id LIMIT 1";
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setString(1, slipId);
@@ -229,6 +247,8 @@ public class BorrowRepository {
 
     public long createRenewalRequest(
             String detailId,
+            String slipId,
+            String copyId,
             String readerId,
             int extensionDays,
             String status,
@@ -236,14 +256,17 @@ public class BorrowRepository {
         try (Connection connection = DatabaseConnection.getConnection()) {
             connection.setAutoCommit(false);
             try {
-                String activeDetailSql = "SELECT d.detail_id FROM borrow_details d "
-                        + "JOIN borrow_slips s ON s.slip_id = d.slip_id "
-                        + "WHERE d.detail_id = ? AND s.reader_id = ? "
+                String activeDetailSql = "SELECT d.detail_id FROM borrow_detail d "
+                        + "JOIN borrow_slip s ON s.slip_id = d.slip_id "
+                        + "WHERE d.detail_id = ? AND d.slip_id = ? AND d.copy_id = ? "
+                        + "AND s.reader_id = ? "
                         + "AND s.slip_status = 'borrowed' AND d.returned_at IS NULL "
                         + "AND d.due_at IS NOT NULL FOR UPDATE";
                 try (PreparedStatement statement = connection.prepareStatement(activeDetailSql)) {
                     statement.setString(1, detailId);
-                    statement.setString(2, readerId);
+                    statement.setString(2, slipId);
+                    statement.setString(3, copyId);
+                    statement.setString(4, readerId);
                     try (ResultSet resultSet = statement.executeQuery()) {
                         if (!resultSet.next()) {
                             connection.rollback();
@@ -253,7 +276,7 @@ public class BorrowRepository {
                 }
 
                 if ("pending".equals(status)) {
-                    String pendingRequestSql = "SELECT 1 FROM renewal_requests "
+                    String pendingRequestSql = "SELECT 1 FROM renewal_request "
                             + "WHERE detail_id = ? AND request_status = 'pending' "
                             + "LIMIT 1 FOR UPDATE";
                     try (PreparedStatement statement =
@@ -268,22 +291,24 @@ public class BorrowRepository {
                     }
                 }
 
-                String insertSql = "INSERT INTO renewal_requests "
-                        + "(detail_id, reader_id, requested_by, extension_days, "
+                String insertSql = "INSERT INTO renewal_request "
+                        + "(detail_id, slip_id, copy_id, reader_id, requested_by, extension_days, "
                         + "request_status, decision_note, decided_at) "
-                        + "VALUES (?, ?, ?, ?, ?, ?, ?)";
+                        + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
                 try (PreparedStatement statement = connection.prepareStatement(
                         insertSql, PreparedStatement.RETURN_GENERATED_KEYS)) {
                     statement.setString(1, detailId);
-                    statement.setString(2, readerId);
-                    statement.setString(3, readerId);
-                    statement.setInt(4, extensionDays);
-                    statement.setString(5, status);
-                    statement.setString(6, decisionNote);
+                    statement.setString(2, slipId);
+                    statement.setString(3, copyId);
+                    statement.setString(4, readerId);
+                    statement.setString(5, readerId);
+                    statement.setInt(6, extensionDays);
+                    statement.setString(7, status);
+                    statement.setString(8, decisionNote);
                     if ("reject".equals(status)) {
-                        statement.setTimestamp(7, Timestamp.valueOf(LocalDateTime.now()));
+                        statement.setTimestamp(9, Timestamp.valueOf(LocalDateTime.now()));
                     } else {
-                        statement.setNull(7, java.sql.Types.TIMESTAMP);
+                        statement.setNull(9, java.sql.Types.TIMESTAMP);
                     }
                     statement.executeUpdate();
                     long requestId;
@@ -313,7 +338,7 @@ public class BorrowRepository {
         try (Connection connection = DatabaseConnection.getConnection()) {
             connection.setAutoCommit(false);
             try {
-                String lockRequestSql = "SELECT detail_id FROM renewal_requests "
+                String lockRequestSql = "SELECT detail_id FROM renewal_request "
                         + "WHERE request_id = ? AND request_status = 'pending' FOR UPDATE";
                 try (PreparedStatement statement = connection.prepareStatement(lockRequestSql)) {
                     statement.setLong(1, requestId);
@@ -326,14 +351,14 @@ public class BorrowRepository {
                     }
                 }
 
-                String updateDetailSql = "UPDATE borrow_details SET due_at = ?, "
+                String updateDetailSql = "UPDATE borrow_detail SET due_at = ?, "
                         + "renewal_count = renewal_count + 1 "
                         + "WHERE detail_id = ? AND renewal_count = ? "
                         + "AND renewal_count < ? AND returned_at IS NULL "
                         + "AND due_at IS NOT NULL AND EXISTS ("
-                        + "SELECT 1 FROM borrow_slips WHERE slip_id = borrow_details.slip_id "
+                        + "SELECT 1 FROM borrow_slip WHERE slip_id = borrow_detail.slip_id "
                         + "AND slip_status = 'borrowed') "
-                        + "AND EXISTS (SELECT 1 FROM renewal_requests "
+                        + "AND EXISTS (SELECT 1 FROM renewal_request "
                         + "WHERE request_id = ? AND detail_id = ? "
                         + "AND request_status = 'pending')";
                 int detailRows;
@@ -351,7 +376,7 @@ public class BorrowRepository {
                     return 0;
                 }
 
-                String updateRequestSql = "UPDATE renewal_requests "
+                String updateRequestSql = "UPDATE renewal_request "
                         + "SET request_status = 'approved', decided_by = ?, "
                         + "decided_at = CURRENT_TIMESTAMP "
                         + "WHERE request_id = ? AND detail_id = ? "
@@ -377,9 +402,30 @@ public class BorrowRepository {
         }
     }
 
+    public int approveRenewalRequest(
+            RenewalRequest request,
+            String decidedBy,
+            int currentRenewalCount,
+            int maximumRenewals,
+            LocalDateTime newDueAt) throws SQLException {
+        int rows = approveRenewalRequest(
+                request.getRequestId(),
+                request.getDetailId(),
+                decidedBy,
+                currentRenewalCount,
+                maximumRenewals,
+                newDueAt);
+        if (rows > 0) {
+            request.setRequestStatus("approved");
+            request.setDecidedBy(decidedBy);
+            request.setDecidedAt(LocalDateTime.now());
+        }
+        return rows;
+    }
+
     public int rejectRenewalRequest(
             long requestId, String decidedBy, String decisionNote) throws SQLException {
-        String sql = "UPDATE renewal_requests SET request_status = 'reject', "
+        String sql = "UPDATE renewal_request SET request_status = 'reject', "
                 + "decision_note = ?, decided_by = ?, decided_at = CURRENT_TIMESTAMP "
                 + "WHERE request_id = ? AND request_status = 'pending'";
         try (Connection connection = DatabaseConnection.getConnection();
@@ -391,12 +437,24 @@ public class BorrowRepository {
         }
     }
 
+    public int rejectRenewalRequest(
+            RenewalRequest request, String decidedBy, String decisionNote) throws SQLException {
+        int rows = rejectRenewalRequest(
+                request.getRequestId(), decidedBy, decisionNote);
+        if (rows > 0) {
+            request.setRequestStatus("reject");
+            request.setDecisionNote(decisionNote);
+            request.setDecidedBy(decidedBy);
+            request.setDecidedAt(LocalDateTime.now());
+        }
+        return rows;
+    }
+
     private static String renewalRequestSelect() {
-        return "SELECT r.request_id, r.detail_id, d.slip_id, d.copy_id, "
+        return "SELECT r.request_id, r.detail_id, r.slip_id, r.copy_id, "
                 + "r.reader_id, r.requested_by, r.extension_days, r.request_status, "
                 + "r.decision_note, r.requested_at, r.decided_by, r.decided_at "
-                + "FROM renewal_requests r "
-                + "JOIN borrow_details d ON d.detail_id = r.detail_id ";
+                + "FROM renewal_request r ";
     }
 
     private static RenewalRequest readRenewalRequest(ResultSet resultSet)
@@ -462,7 +520,7 @@ public class BorrowRepository {
 
                 int slipRows;
                 try (PreparedStatement statement = connection.prepareStatement(
-                        "UPDATE borrow_slips SET slip_status = 'approved', review_by = ? "
+                        "UPDATE borrow_slip SET slip_status = 'approved', review_by = ? "
                                 + "WHERE slip_id = ? AND slip_status = 'pending'")) {
                     statement.setString(1, reviewerId);
                     statement.setString(2, slipId);
@@ -475,7 +533,7 @@ public class BorrowRepository {
 
                 int copyRows;
                 try (PreparedStatement statement = connection.prepareStatement(
-                        "UPDATE book_copies SET copy_status = 'reserved' "
+                        "UPDATE book_copy SET copy_status = 'reserved' "
                                 + "WHERE copy_id = ? AND copy_status = 'available'")) {
                     statement.setString(1, copyId);
                     copyRows = statement.executeUpdate();
@@ -495,7 +553,7 @@ public class BorrowRepository {
     }
 
     public int rejectRequest(String slipId, String reviewerId, String note) throws SQLException {
-        String sql = "UPDATE borrow_slips SET slip_status = 'reject', review_by = ?, note = ? "
+        String sql = "UPDATE borrow_slip SET slip_status = 'reject', review_by = ?, note = ? "
                 + "WHERE slip_id = ? AND slip_status = 'pending'";
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
@@ -518,7 +576,7 @@ public class BorrowRepository {
 
                 int copyRows;
                 try (PreparedStatement statement = connection.prepareStatement(
-                        "UPDATE book_copies SET copy_status = 'borrowed' "
+                        "UPDATE book_copy SET copy_status = 'borrowed' "
                                 + "WHERE copy_id = ? AND copy_status = 'reserved'")) {
                     statement.setString(1, copyId);
                     copyRows = statement.executeUpdate();
@@ -530,10 +588,10 @@ public class BorrowRepository {
 
                 int slipRows;
                 try (PreparedStatement statement = connection.prepareStatement(
-                        "UPDATE borrow_slips SET slip_status = 'borrowed' "
+                        "UPDATE borrow_slip SET slip_status = 'borrowed' "
                                 + "WHERE slip_id = ? AND slip_status = 'approved' "
                                 + "AND borrowed_at IS NOT NULL "
-                                + "AND EXISTS (SELECT 1 FROM borrow_details "
+                                + "AND EXISTS (SELECT 1 FROM borrow_detail "
                                 + "WHERE slip_id = ? AND due_at IS NOT NULL "
                                 + "AND returned_at IS NULL)")) {
                     statement.setString(1, slipId);
@@ -567,10 +625,10 @@ public class BorrowRepository {
             connection.setAutoCommit(false);
             try {
                 int affected;
-                String updateDetailSql = "UPDATE borrow_details SET returned_at = ?, "
+                String updateDetailSql = "UPDATE borrow_detail SET returned_at = ?, "
                         + "return_condition = ?, return_confirmed_by = ?, note = ? "
                         + "WHERE detail_id = ? AND returned_at IS NULL AND due_at IS NOT NULL "
-                        + "AND EXISTS (SELECT 1 FROM borrow_slips "
+                        + "AND EXISTS (SELECT 1 FROM borrow_slip "
                         + "WHERE slip_id = ? AND slip_status = 'borrowed')";
                 try (PreparedStatement statement = connection.prepareStatement(updateDetailSql)) {
                     statement.setTimestamp(1, Timestamp.valueOf(returnedAt));
@@ -587,9 +645,9 @@ public class BorrowRepository {
                     return 0;
                 }
 
-                String updateSlipSql = "UPDATE borrow_slips SET slip_status = 'returned' "
+                String updateSlipSql = "UPDATE borrow_slip SET slip_status = 'returned' "
                         + "WHERE slip_id = ? AND NOT EXISTS ("
-                        + "SELECT 1 FROM borrow_details WHERE slip_id = ? AND returned_at IS NULL)";
+                        + "SELECT 1 FROM borrow_detail WHERE slip_id = ? AND returned_at IS NULL)";
                 try (PreparedStatement statement = connection.prepareStatement(updateSlipSql)) {
                     statement.setString(1, slipId);
                     statement.setString(2, slipId);
@@ -598,7 +656,7 @@ public class BorrowRepository {
 
                 int copyRows;
                 try (PreparedStatement statement = connection.prepareStatement(
-                        "UPDATE book_copies SET copy_status = ? "
+                        "UPDATE book_copy SET copy_status = ? "
                                 + "WHERE copy_id = ? AND copy_status = 'borrowed'")) {
                     statement.setString(1, copyStatus);
                     statement.setString(2, copyId);
@@ -638,7 +696,7 @@ public class BorrowRepository {
     }
 
     private static String findCopyId(Connection connection, String slipId) throws SQLException {
-        String sql = "SELECT copy_id FROM borrow_details WHERE slip_id = ? "
+        String sql = "SELECT copy_id FROM borrow_detail WHERE slip_id = ? "
                 + "ORDER BY detail_id LIMIT 1 FOR UPDATE";
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setString(1, slipId);
@@ -649,7 +707,7 @@ public class BorrowRepository {
     }
 
     private static void insertSlip(Connection connection, BorrowSlip slip) throws SQLException {
-        String sql = "INSERT INTO borrow_slips "
+        String sql = "INSERT INTO borrow_slip "
                 + "(slip_id, reader_id, review_by, borrowed_at, slip_status, note) "
                 + "VALUES (?, ?, ?, ?, ?, ?)";
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
@@ -669,7 +727,7 @@ public class BorrowRepository {
 
     private static void insertDetail(Connection connection, BorrowDetail detail)
             throws SQLException {
-        String sql = "INSERT INTO borrow_details (detail_id, slip_id, copy_id, due_at, note) "
+        String sql = "INSERT INTO borrow_detail (detail_id, slip_id, copy_id, due_at, note) "
                 + "VALUES (?, ?, ?, ?, ?)";
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setString(1, detail.getDetailId());
@@ -688,10 +746,18 @@ public class BorrowRepository {
     public static final class CopyAvailability {
         private final String bookStatus;
         private final String copyStatus;
+        private final int availableCopies;
+        private final String availableCopyId;
 
-        public CopyAvailability(String bookStatus, String copyStatus) {
+        public CopyAvailability(
+                String bookStatus,
+                String copyStatus,
+                int availableCopies,
+                String availableCopyId) {
             this.bookStatus = bookStatus;
             this.copyStatus = copyStatus;
+            this.availableCopies = availableCopies;
+            this.availableCopyId = availableCopyId;
         }
 
         public String getBookStatus() {
@@ -700,6 +766,14 @@ public class BorrowRepository {
 
         public String getCopyStatus() {
             return copyStatus;
+        }
+
+        public int getAvailableCopies() {
+            return availableCopies;
+        }
+
+        public String getAvailableCopyId() {
+            return availableCopyId;
         }
     }
 

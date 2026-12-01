@@ -16,6 +16,9 @@ public class RenewalRequest {
     private String decidedBy;
     private LocalDateTime decidedAt;
 
+    public RenewalRequest() {
+    }
+
     public RenewalRequest(
             long requestId,
             String detailId,
@@ -75,8 +78,16 @@ public class RenewalRequest {
         return requestStatus;
     }
 
+    public void setRequestStatus(String requestStatus) {
+        this.requestStatus = requestStatus;
+    }
+
     public String getDecisionNote() {
         return decisionNote;
+    }
+
+    public void setDecisionNote(String decisionNote) {
+        this.decisionNote = decisionNote;
     }
 
     public LocalDateTime getRequestedAt() {
@@ -86,8 +97,16 @@ public class RenewalRequest {
     public String getDecidedBy() {
         return decidedBy;
     }
+    
+    public void setDecidedBy(String decidedBy) {
+        this.decidedBy = decidedBy;
+    }
 
     public LocalDateTime getDecidedAt() {
         return decidedAt;
+    }
+
+    public void setDecidedAt(LocalDateTime decidedAt) {
+        this.decidedAt = decidedAt;
     }
 }

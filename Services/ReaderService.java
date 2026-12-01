@@ -1,6 +1,7 @@
 package Services;
 
 import Repositories.ReaderRepository;
+import Repositories.UserRepository;
 
 import java.sql.SQLException;
 import java.util.Objects;
@@ -9,14 +10,24 @@ import java.util.Optional;
 import Models.Reader;
 
 public class ReaderService {
+    private static final String READER_ROLE_ID = "RD";
+    private static final String READER_ROLE_NAME = "Reader";
+
     private final ReaderRepository repository;
+    private final UserRepository userRepository;
 
     public ReaderService() {
-        this(new ReaderRepository());
+        this(new ReaderRepository(), new UserRepository());
     }
 
     public ReaderService(ReaderRepository repository) {
+        this(repository, new UserRepository());
+    }
+
+    public ReaderService(ReaderRepository repository, UserRepository userRepository) {
         this.repository = Objects.requireNonNull(repository, "Object Reader Repository không được null");
+        this.userRepository = Objects.requireNonNull(
+                userRepository, "Object User Repository không được null");
     }
 
     public Optional<Reader> findById(String userId) {
@@ -25,6 +36,16 @@ public class ReaderService {
             return repository.findById(userId);
         } catch (SQLException exception) {
             System.err.println("Lỗi khi tìm kiếm độc giả với ID: " + exception.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    public Optional<Reader> findByUsername(String username) {
+        ServiceValidator.requireText(username, "username", 30);
+        try {
+            return repository.findByUsername(username);
+        } catch (SQLException exception) {
+            System.err.println("Lỗi khi tìm kiếm độc giả với username: " + exception.getMessage());
             return Optional.empty();
         }
     }
@@ -39,6 +60,32 @@ public class ReaderService {
                     "Không thể tạo độc giả với ID: " + reader.getUserId(), exception);
         } finally {
             reader.setPasswordHash(null);
+        }
+    }
+
+    public String create(String username, String email, String password) {
+        ServiceValidator.requireText(username, "username", 50);
+        ServiceValidator.requireText(email, "email", 255);
+        ServiceValidator.email(email, "email");
+
+        try {
+            if (userRepository.existsByUsername(username)) {
+                throw new IllegalArgumentException("Username đã được sử dụng");
+            }
+            if (userRepository.existsByEmail(email)) {
+                throw new IllegalArgumentException("Email đã được sử dụng");
+            }
+
+            Reader reader = new Reader();
+            reader.setUserId(userRepository.getNextUserId(READER_ROLE_NAME));
+            reader.setRoleId(READER_ROLE_ID);
+            reader.setUsername(username);
+            reader.setEmail(email);
+            create(reader, password);
+            return reader.getUserId();
+        } catch (SQLException exception) {
+            throw new IllegalStateException(
+                    "Không thể tạo độc giả với username: " + username, exception);
         }
     }
 

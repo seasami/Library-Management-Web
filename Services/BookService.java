@@ -40,6 +40,17 @@ public class BookService {
         }
     }
 
+    public Optional<Book> findByTitle(String title) {
+        ServiceValidator.requireText(title, "title", 255);
+        try {
+            System.out.println("Tìm thấy sách với tên: " + title);
+            return repository.findByTitle(title);
+        } catch (SQLException exception) {
+            System.err.println("Lỗi khi tìm sách với tên: " + title);
+            return Optional.empty();
+        }
+    }
+
     public void create(Book book) {
         Objects.requireNonNull(book, "book không được null");
         ServiceValidator.requireText(book.getTitle(), "title", 255);

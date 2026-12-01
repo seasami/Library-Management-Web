@@ -6,6 +6,7 @@ public class User {
     private String userId;
     private String roleId;
     private LocalDateTime createdAt = LocalDateTime.now();
+    private LocalDateTime updatedAt = LocalDateTime.now();
     private String username;
     private String email;
     private String passwordHash;
@@ -18,9 +19,17 @@ public class User {
 
     public User(String userId, String roleId, LocalDateTime createdAt, String username, String email,
             String passwordHash, String fullName, String phone, String status) {
+        this(userId, roleId, createdAt, createdAt, username, email, passwordHash, fullName, phone,
+                status);
+    }
+
+    public User(String userId, String roleId, LocalDateTime createdAt, LocalDateTime updatedAt,
+            String username, String email, String passwordHash, String fullName, String phone,
+            String status) {
         this.userId = userId;
         this.roleId = roleId;
         this.createdAt = createdAt;
+        this.updatedAt = updatedAt;
         this.username = username;
         this.email = email;
         this.passwordHash = passwordHash;
@@ -51,6 +60,14 @@ public class User {
 
     public void setCreatedAt(LocalDateTime createdAt) {
         this.createdAt = createdAt;
+    }
+
+    public LocalDateTime getUpdatedAt() {
+        return updatedAt;
+    }
+
+    public void setUpdatedAt(LocalDateTime updatedAt) {
+        this.updatedAt = updatedAt;
     }
 
     public String getUsername() {

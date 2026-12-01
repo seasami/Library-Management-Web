@@ -14,15 +14,12 @@ import java.util.Optional;
 import Models.Reader;
 
 public class ReaderRepository {
-    private static final String INSERT_USER_SQL =
-            "INSERT INTO users (user_id, role_id, username, email, password_hash, "
-                    + "full_name, phone, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
 
     public List<Reader> all() throws SQLException {
-        String sql = "SELECT u.user_id, u.role_id, u.created_at, u.username, "
+        String sql = "SELECT u.user_id, u.role_id, u.created_at, u.updated_at, u.username, "
                 + "u.email, u.password_hash, u.full_name, u.phone, u.status, "
-                + "r.date_of_birth, r.updated_at, r.citizen_id "
-                + "FROM users u JOIN readers r ON r.user_id = u.user_id "
+                + "r.date_of_birth, r.citizen_id "
+                + "FROM `user` u JOIN reader r ON r.user_id = u.user_id "
                 + "ORDER BY u.user_id";
         List<Reader> readers = new ArrayList<>();
 
@@ -37,10 +34,10 @@ public class ReaderRepository {
     }
 
     public Optional<Reader> findById(String userId) throws SQLException {
-        String sql = "SELECT u.user_id, u.role_id, u.created_at, u.username, "
+        String sql = "SELECT u.user_id, u.role_id, u.created_at, u.updated_at, u.username, "
                 + "u.email, u.password_hash, u.full_name, u.phone, u.status, "
-                + "r.date_of_birth, r.updated_at, r.citizen_id "
-                + "FROM users u JOIN readers r ON r.user_id = u.user_id WHERE u.user_id = ?";
+                + "r.date_of_birth, r.citizen_id "
+                + "FROM `user` u JOIN reader r ON r.user_id = u.user_id WHERE u.user_id = ?";
 
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
@@ -54,10 +51,10 @@ public class ReaderRepository {
     }
 
     public Optional<Reader> findByUsername(String username) throws SQLException {
-        String sql = "SELECT u.user_id, u.role_id, u.created_at, u.username, "
+        String sql = "SELECT u.user_id, u.role_id, u.created_at, u.updated_at, u.username, "
                 + "u.email, u.password_hash, u.full_name, u.phone, u.status, "
-                + "r.date_of_birth, r.updated_at, r.citizen_id "
-                + "FROM users u JOIN readers r ON r.user_id = u.user_id "
+                + "r.date_of_birth, r.citizen_id "
+                + "FROM `user` u JOIN reader r ON r.user_id = u.user_id "
                 + "WHERE u.username = ?";
 
         try (Connection connection = DatabaseConnection.getConnection();
@@ -72,8 +69,11 @@ public class ReaderRepository {
     }
 
     public String insert(Reader reader) throws SQLException {
-        String insertReaderSql = "INSERT INTO readers (user_id, date_of_birth, citizen_id) "
+        String insertReaderSql = "INSERT INTO reader (user_id, date_of_birth, citizen_id) "
                 + "VALUES (?, ?, ?)";
+        String INSERT_USER_SQL = "INSERT INTO `user` "
+            + "(user_id, role_id, username, email, password_hash, full_name, phone, status) "
+            + "VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
 
         try (Connection connection = DatabaseConnection.getConnection()) {
             connection.setAutoCommit(false);
@@ -95,12 +95,12 @@ public class ReaderRepository {
     }
 
     public int update(Reader reader) throws SQLException {
-        String updateReaderSql = "UPDATE readers SET date_of_birth = ?, citizen_id = ? "
+        String updateReaderSql = "UPDATE reader SET date_of_birth = ?, citizen_id = ? "
                 + "WHERE user_id = ?";
         try (Connection connection = DatabaseConnection.getConnection()) {
             connection.setAutoCommit(false);
             try {
-                String updateUserSql = "UPDATE users SET role_id = ?, username = ?, email = ?, "
+                String updateUserSql = "UPDATE `user` SET role_id = ?, username = ?, email = ?, "
                         + "full_name = ?, phone = ?, status = ? WHERE user_id = ?";
                 int affected;
                 try (PreparedStatement statement = connection.prepareStatement(updateUserSql)) {
@@ -124,8 +124,8 @@ public class ReaderRepository {
     }
 
     public int deleteById(String userId) throws SQLException {
-        String sql = "DELETE FROM users WHERE user_id = ? AND EXISTS "
-                + "(SELECT 1 FROM readers WHERE readers.user_id = users.user_id)";
+        String sql = "DELETE FROM `user` WHERE user_id = ? AND EXISTS "
+                + "(SELECT 1 FROM reader WHERE reader.user_id = `user`.user_id)";
 
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
@@ -135,7 +135,7 @@ public class ReaderRepository {
     }
 
     public boolean exists(String userId) throws SQLException {
-        String sql = "SELECT 1 FROM readers WHERE user_id = ? LIMIT 1";
+        String sql = "SELECT 1 FROM reader WHERE user_id = ? LIMIT 1";
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setString(1, userId);
