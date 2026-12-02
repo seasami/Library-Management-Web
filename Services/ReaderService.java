@@ -52,8 +52,17 @@ public class ReaderService {
 
     public void create(Reader reader, String password) {
         validateReader(reader);
-        UserService.prepareForCreate(reader, password);
+        UserService.validateUserFields(reader);
+        PasswordHasher.validatePassword(password);
         try {
+            if (userRepository.existsByUsername(reader.getUsername())) {
+                throw new IllegalArgumentException("Username đã được sử dụng");
+            }
+            if (userRepository.existsByEmail(reader.getEmail())) {
+                throw new IllegalArgumentException("Email đã được sử dụng");
+            }
+
+            UserService.prepareForCreate(reader, password);
             repository.insert(reader);
         } catch (SQLException exception) {
             throw new IllegalStateException(
@@ -69,13 +78,6 @@ public class ReaderService {
         ServiceValidator.email(email, "email");
 
         try {
-            if (userRepository.existsByUsername(username)) {
-                throw new IllegalArgumentException("Username đã được sử dụng");
-            }
-            if (userRepository.existsByEmail(email)) {
-                throw new IllegalArgumentException("Email đã được sử dụng");
-            }
-
             Reader reader = new Reader();
             reader.setUserId(userRepository.getNextUserId(READER_ROLE_NAME));
             reader.setRoleId(READER_ROLE_ID);
