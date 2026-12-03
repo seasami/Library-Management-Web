@@ -53,23 +53,6 @@ public class BorrowRepository {
         }
     }
 
-    public boolean hasActiveSubscription(String readerId, LocalDateTime at)
-            throws SQLException {
-        String sql = "SELECT 1 FROM reader_subscription WHERE reader_id = ? "
-                + "AND subscription_status = 'active' AND started_at <= ? "
-                + "AND expires_at > ? LIMIT 1";
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            Timestamp timestamp = Timestamp.valueOf(at);
-            statement.setString(1, readerId);
-            statement.setTimestamp(2, timestamp);
-            statement.setTimestamp(3, timestamp);
-            try (ResultSet resultSet = statement.executeQuery()) {
-                return resultSet.next();
-            }
-        }
-    }
-
     public int countActiveSlips(String readerId) throws SQLException {
         String sql = "SELECT COUNT(DISTINCT s.slip_id) FROM borrow_slip s "
                 + "WHERE s.reader_id = ? AND s.slip_status IN ('approved', 'borrowed')";

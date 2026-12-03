@@ -9,11 +9,22 @@ import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
 import Models.Reader;
 
 public class ReaderRepository {
+    private final SubscriptionRepository subscriptionRepository;
+
+    public ReaderRepository() {
+        this(new SubscriptionRepository());
+    }
+
+    public ReaderRepository(SubscriptionRepository subscriptionRepository) {
+        this.subscriptionRepository = Objects.requireNonNull(
+                subscriptionRepository, "SubscriptionRepository không được null");
+    }
 
     public List<Reader> all() throws SQLException {
         String sql = "SELECT u.user_id, u.role_id, u.created_at, u.updated_at, u.username, "
@@ -143,6 +154,11 @@ public class ReaderRepository {
                 return resultSet.next();
             }
         }
+    }
+
+    public boolean hasActiveSubscription(String readerId, LocalDateTime at)
+            throws SQLException {
+        return subscriptionRepository.hasActiveSubscription(readerId, at);
     }
 
     private static Reader mapReader(ResultSet resultSet) throws SQLException {

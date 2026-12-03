@@ -2,6 +2,8 @@ package Services;
 
 import Repositories.ReaderRepository;
 import Repositories.UserRepository;
+import Utilities.PasswordUtil;
+import Utilities.ValidationUtil;
 
 import java.sql.SQLException;
 import java.util.Objects;
@@ -30,9 +32,9 @@ public class AuthService {
     }
 
     public synchronized String registerReader(String username, String email, String password) {
-        ServiceValidator.requireText(username, "username", 50);
-        ServiceValidator.requireText(email, "email", 255);
-        ServiceValidator.email(email, "email");
+        ValidationUtil.requireText(username, "username", 50);
+        ValidationUtil.requireText(email, "email", 255);
+        ValidationUtil.validateEmail(email);
 
         Reader reader = new Reader();
         reader.setUsername(username);
@@ -42,7 +44,7 @@ public class AuthService {
 
     public synchronized String registerReader(Reader reader, String password) {
         Objects.requireNonNull(reader, "Object Reader không được null");
-        PasswordHasher.validatePassword(password);
+        PasswordUtil.validatePassword(password);
 
         try {
             String readerRoleId = userRepository.findRoleIdByName(READER_ROLE)
@@ -62,13 +64,13 @@ public class AuthService {
         if (currentUser != null) {
             throw new IllegalStateException("Hãy đăng xuất trước khi đăng nhập tài khoản khác");
         }
-        ServiceValidator.requireText(username, "username", 50);
-        PasswordHasher.validatePassword(password);
+        ValidationUtil.requireText(username, "username", 50);
+        PasswordUtil.validatePassword(password);
 
         try {
             User user = userRepository.findByUsername(username)
                     .orElseThrow(() -> invalidCredentials());
-            if (!PasswordHasher.matches(password, user.getPasswordHash())) {
+            if (!PasswordUtil.matches(password, user.getPasswordHash())) {
                 throw invalidCredentials();
             }
             if (LOCKED.equals(user.getStatus())) {
@@ -85,7 +87,7 @@ public class AuthService {
         if (currentUser == null) {
             throw new IllegalStateException("Cần đăng nhập trước khi đổi mật khẩu");
         }
-        PasswordHasher.validatePassword(newPassword);
+        PasswordUtil.validatePassword(newPassword);
 
         try {
             User latestUser = userRepository.findById(currentUser.getUserId())
@@ -94,15 +96,15 @@ public class AuthService {
             if (!"active".equals(latestUser.getStatus())) {
                 throw new IllegalStateException("Tài khoản không hoạt động");
             }
-            if (!PasswordHasher.matches(currentPassword, latestUser.getPasswordHash())) {
+            if (!PasswordUtil.matches(currentPassword, latestUser.getPasswordHash())) {
                 throw new IllegalArgumentException("Mật khẩu hiện tại không đúng");
             }
-            if (PasswordHasher.matches(newPassword, latestUser.getPasswordHash())) {
+            if (PasswordUtil.matches(newPassword, latestUser.getPasswordHash())) {
                 throw new IllegalArgumentException(
                         "Mật khẩu mới phải khác mật khẩu hiện tại");
             }
 
-            String newPasswordHash = PasswordHasher.hash(newPassword);
+            String newPasswordHash = PasswordUtil.hash(newPassword);
             if (userRepository.updatePasswordHash(
                     latestUser.getUserId(),
                     latestUser.getPasswordHash(),

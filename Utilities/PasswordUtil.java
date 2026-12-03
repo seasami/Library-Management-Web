@@ -1,14 +1,15 @@
-package Services;
+package Utilities;
 
 import javax.crypto.SecretKeyFactory;
 import javax.crypto.spec.PBEKeySpec;
+
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.Arrays;
 import java.util.Base64;
 
-final class PasswordHasher {
+public final class PasswordUtil {
     private static final String ALGORITHM = "PBKDF2WithHmacSHA256";
     private static final String PREFIX = "pbkdf2_sha256";
     private static final int ITERATIONS = 600_000;
@@ -16,17 +17,17 @@ final class PasswordHasher {
     private static final int KEY_LENGTH_BITS = 256;
     private static final SecureRandom RANDOM = new SecureRandom();
 
-    private PasswordHasher() {
+    private PasswordUtil() {
     }
 
-    static void validatePassword(String password) {
-        ServiceValidator.requireText(password, "password", 128);
+    public static void validatePassword(String password) {
+        ValidationUtil.requireText(password, "password", 128);
         if (password.length() < 8) {
             throw new IllegalArgumentException("Mật khẩu phải có ít nhất 8 ký tự");
         }
     }
 
-    static String hash(String password) {
+    public static String hash(String password) {
         byte[] salt = new byte[SALT_LENGTH];
         RANDOM.nextBytes(salt);
         char[] passwordChars = password.toCharArray();
@@ -43,7 +44,7 @@ final class PasswordHasher {
         }
     }
 
-    static boolean matches(String password, String encodedPassword) {
+    public static boolean matches(String password, String encodedPassword) {
         if (password == null || encodedPassword == null) {
             return false;
         }

@@ -2,6 +2,9 @@ package Services;
 
 import Repositories.ReaderRepository;
 import Repositories.UserRepository;
+import Utilities.PasswordUtil;
+import Utilities.ValidationUtil;
+import Utilities.ValidationUtil;
 
 import java.sql.SQLException;
 import java.util.Objects;
@@ -31,7 +34,7 @@ public class ReaderService {
     }
 
     public Optional<Reader> findById(String userId) {
-        ServiceValidator.requireText(userId, "userId", 30);
+        ValidationUtil.requireText(userId, "userId", 30);
         try {
             return repository.findById(userId);
         } catch (SQLException exception) {
@@ -41,7 +44,7 @@ public class ReaderService {
     }
 
     public Optional<Reader> findByUsername(String username) {
-        ServiceValidator.requireText(username, "username", 30);
+        ValidationUtil.requireText(username, "username", 30);
         try {
             return repository.findByUsername(username);
         } catch (SQLException exception) {
@@ -53,7 +56,7 @@ public class ReaderService {
     public void create(Reader reader, String password) {
         validateReader(reader);
         UserService.validateUserFields(reader);
-        PasswordHasher.validatePassword(password);
+        PasswordUtil.validatePassword(password);
         try {
             if (userRepository.existsByUsername(reader.getUsername())) {
                 throw new IllegalArgumentException("Username đã được sử dụng");
@@ -74,9 +77,9 @@ public class ReaderService {
     }
 
     public String create(String username, String email, String password) {
-        ServiceValidator.requireText(username, "username", 50);
-        ServiceValidator.requireText(email, "email", 255);
-        ServiceValidator.email(email, "email");
+        ValidationUtil.requireText(username, "username", 50);
+        ValidationUtil.requireText(email, "email", 255);
+        ValidationUtil.validateEmail(email);
 
         try {
             Reader reader = new Reader();
@@ -112,7 +115,7 @@ public class ReaderService {
     }
 
     public void deleteById(String userId) {
-        ServiceValidator.requireText(userId, "userId", 30);
+        ValidationUtil.requireText(userId, "userId", 30);
         try {
             if (!repository.exists(userId)) {
                 throw new IllegalArgumentException("Không tìm thấy độc giả: " + userId);
@@ -128,9 +131,9 @@ public class ReaderService {
     }
 
     private static void validateReader(Reader reader) {
-        ServiceValidator.optionalText(reader.getCitizenId(), "citizenId", 20);
+        ValidationUtil.optionalText(reader.getCitizenId(), "citizenId", 20);
         if (reader.getCitizenId() != null) {
-            ServiceValidator.digitsWithLeadingZero(reader.getCitizenId(), "citizenId", 12);
+            ValidationUtil.validateCitizenId(reader.getCitizenId());
         }
     }
 }

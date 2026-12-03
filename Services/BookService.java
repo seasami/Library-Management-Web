@@ -1,6 +1,7 @@
 package Services;
 
 import Repositories.BookRepository;
+import Utilities.ValidationUtil;
 
 import java.sql.SQLException;
 import java.util.Objects;
@@ -30,7 +31,7 @@ public class BookService {
     }
 
     public Optional<Book> findById(String bookId) {
-        ServiceValidator.requireText(bookId, "bookId", 20);
+        ValidationUtil.requireText(bookId, "bookId", 20);
         try {
             System.out.println("Tìm thấy sách với ID: " + bookId);
             return repository.findById(bookId);
@@ -41,7 +42,7 @@ public class BookService {
     }
 
     public Optional<Book> findByTitle(String title) {
-        ServiceValidator.requireText(title, "title", 255);
+        ValidationUtil.requireText(title, "title", 255);
         try {
             System.out.println("Tìm thấy sách với tên: " + title);
             return repository.findByTitle(title);
@@ -53,7 +54,7 @@ public class BookService {
 
     public void create(Book book) {
         Objects.requireNonNull(book, "book không được null");
-        ServiceValidator.requireText(book.getTitle(), "title", 255);
+        ValidationUtil.requireText(book.getTitle(), "title", 255);
 
         try {
             Optional<Book> matchingBook = repository.findByTitle(book.getTitle());
@@ -105,7 +106,7 @@ public class BookService {
     }
 
     public void deleteById(String bookId) {
-        ServiceValidator.requireText(bookId, "bookId", 20);
+        ValidationUtil.requireText(bookId, "bookId", 20);
         try {
             if (!repository.exists(bookId)) {
                 throw new IllegalArgumentException("Không tìm thấy sách với ID: " + bookId);
@@ -121,10 +122,10 @@ public class BookService {
     }
 
     private static void validateBook(Book book) {
-        ServiceValidator.requireText(book.getBookId(), "bookId", 20);
-        ServiceValidator.requireText(book.getTitle(), "title", 255);
-        ServiceValidator.optionalText(book.getCategoryId(), "categoryId", 10);
-        ServiceValidator.optionalText(
+        ValidationUtil.requireText(book.getBookId(), "bookId", 20);
+        ValidationUtil.requireText(book.getTitle(), "title", 255);
+        ValidationUtil.optionalText(book.getCategoryId(), "categoryId", 10);
+        ValidationUtil.optionalText(
                 book.getSecondaryCategoryId(), "secondaryCategoryId", 10);
         if (book.getSecondaryCategoryId() != null
                 && (book.getCategoryId() == null
@@ -132,12 +133,12 @@ public class BookService {
             throw new IllegalArgumentException(
                     "secondaryCategoryId phải khác categoryId và cần có categoryId");
         }
-        ServiceValidator.optionalText(book.getPublisherId(), "publisherId", 50);
-        ServiceValidator.integerRange(book.getPublicationYear(), 0, 3000, "publicationYear");
-        ServiceValidator.integerRange(book.getMinReaderAge(), 0, 100, "minReaderAge");
+        ValidationUtil.optionalText(book.getPublisherId(), "publisherId", 50);
+        ValidationUtil.integerRange(book.getPublicationYear(), 0, 3000, "publicationYear");
+        ValidationUtil.integerRange(book.getMinReaderAge(), 0, 100, "minReaderAge");
     }
 
     private static void validateBookStatus(String status) {
-        ServiceValidator.oneOf(status, "status", ACTIVE, INACTIVE);
+        ValidationUtil.oneOf(status, "status", ACTIVE, INACTIVE);
     }
 }

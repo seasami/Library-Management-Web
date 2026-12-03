@@ -3,12 +3,12 @@ package Services;
 import Repositories.BorrowRepository;
 import Repositories.BorrowingRuleRepository;
 import Repositories.ReaderRepository;
+import Utilities.DateUtil;
+import Utilities.ValidationUtil;
 
 import java.sql.SQLException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.Period;
-import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Objects;
 import java.util.OptionalInt;
@@ -47,13 +47,13 @@ public class BorrowingService {
     }
 
     public BorrowDetail borrowBook(String bookId) {
-        return borrowBook(bookId, LocalDate.now());
+        return borrowBook(bookId, DateUtil.today());
     }
 
     public BorrowDetail borrowBook(String bookId, LocalDate borrowDate) {
         String readerId = authService.requireReader();
-        ServiceValidator.requireText(bookId, "bookId", 20);
-        LocalDate effectiveBorrowDate = borrowDate == null ? LocalDate.now() : borrowDate;
+        ValidationUtil.requireText(bookId, "bookId", 20);
+        LocalDate effectiveBorrowDate = borrowDate == null ? DateUtil.today() : borrowDate;
         return createRequest(readerId, bookId, effectiveBorrowDate);
     }
 
@@ -66,7 +66,7 @@ public class BorrowingService {
                 throw new IllegalStateException("Tài khoản độc giả không hoạt động");
             }
 
-            validateBorrowDate(borrowDate, LocalDate.now());
+            validateBorrowDate(borrowDate, DateUtil.today());
             String existingSlipStatus = borrowRepository
                     .findActiveSlipStatus(readerId, bookId)
                     .orElse(null);
@@ -99,7 +99,7 @@ public class BorrowingService {
             validateMinimumAge(reader, availableCopyId);
             LocalDateTime borrowedAt = borrowDate.atStartOfDay();
             BorrowingRule rule = findCurrentRule(readerId, borrowedAt);
-            LocalDateTime dueAt = borrowedAt.plusDays(rule.getLoanDays());
+            LocalDateTime dueAt = DateUtil.addDays(borrowedAt, rule.getLoanDays());
             String slipId = borrowRepository.createSlip(
                     readerId, bookId, availableCopyId, borrowedAt, dueAt);
             return findSlipDetail(slipId);
@@ -113,12 +113,12 @@ public class BorrowingService {
 
     public void approveBorrowRequest(String slipId) {
         String reviewerId = authService.requireLibrarian();
-        ServiceValidator.requireText(slipId, "slipId", 30);
+        ValidationUtil.requireText(slipId, "slipId", 30);
         try {
             Models.BorrowSlip slip = findSlip(slipId);
             requireSlipStatus(slip, "pending");
             Reader reader = findActiveReader(slip.getReaderId());
-            BorrowingRule rule = findCurrentRule(slip.getReaderId(), LocalDateTime.now());
+            BorrowingRule rule = findCurrentRule(slip.getReaderId(), DateUtil.now());
             validateBorrowingLimit(slip.getReaderId(), rule.getMaxBooks());
             Models.BorrowDetail detail = findSlipDetail(slipId);
             validateMinimumAge(reader, detail.getCopyId());
@@ -135,8 +135,8 @@ public class BorrowingService {
 
     public void rejectBorrowRequest(String slipId, String note) {
         String reviewerId = authService.requireLibrarian();
-        ServiceValidator.requireText(slipId, "slipId", 30);
-        ServiceValidator.optionalText(note, "note", 500);
+        ValidationUtil.requireText(slipId, "slipId", 30);
+        ValidationUtil.optionalText(note, "note", 500);
         try {
             requireSlipStatus(findSlip(slipId), "pending");
             if (borrowRepository.rejectRequest(slipId, reviewerId, note) == 0) {
@@ -150,7 +150,7 @@ public class BorrowingService {
 
     public void confirmBorrowed(String slipId) {
         authService.requireLibrarian();
-        ServiceValidator.requireText(slipId, "slipId", 30);
+        ValidationUtil.requireText(slipId, "slipId", 30);
         try {
             Models.BorrowSlip slip = findSlip(slipId);
             requireSlipStatus(slip, "approved");
@@ -169,7 +169,7 @@ public class BorrowingService {
 
     public RenewalRequest requestRenewal(String copyId, int extensionDays) {
         String readerId = authService.requireReader();
-        ServiceValidator.requireText(copyId, "copyId", 5);
+        ValidationUtil.requireText(copyId, "copyId", 5);
         try {
             findActiveReader(readerId);
             BorrowDetail activeBorrow = borrowRepository.findActiveBorrow(copyId, readerId)
@@ -179,7 +179,7 @@ public class BorrowingService {
                 throw new IllegalStateException("Phiếu mượn không có ngày đến hạn");
             }
 
-            BorrowingRule rule = findCurrentRule(readerId, LocalDateTime.now());
+            BorrowingRule rule = findCurrentRule(readerId, DateUtil.now());
             if (rule.getMaxRenewals() == null || rule.getMaxRenewalDays() == null
                     || rule.getMaxRenewals() < 0 || rule.getMaxRenewalDays() < 1) {
                 throw new IllegalStateException(
@@ -191,7 +191,7 @@ public class BorrowingService {
             }
             String rejectionReason = renewalRuleViolation(activeBorrow, rule, extensionDays);
             String status = rejectionReason == null ? "pending" : "reject";
-            LocalDateTime requestedAt = LocalDateTime.now();
+            LocalDateTime requestedAt = DateUtil.now();
             long requestId = borrowRepository.createRenewalRequest(
                     activeBorrow.getDetailId(),
                     activeBorrow.getSlipId(),
@@ -269,7 +269,7 @@ public class BorrowingService {
                         "Yêu cầu gia hạn tự động bị từ chối vì tài khoản độc giả không hoạt động");
             }
 
-            BorrowingRule rule = findCurrentRule(request.getReaderId(), LocalDateTime.now());
+            BorrowingRule rule = findCurrentRule(request.getReaderId(), DateUtil.now());
             String rejectionReason = renewalRuleViolation(
                     activeBorrow, rule, request.getExtensionDays());
             if (rejectionReason != null) {
@@ -279,7 +279,7 @@ public class BorrowingService {
             }
 
             LocalDateTime newDueAt =
-                    activeBorrow.getDueAt().plusDays(request.getExtensionDays());
+                    DateUtil.addDays(activeBorrow.getDueAt(), request.getExtensionDays());
             if (borrowRepository.approveRenewalRequest(
                     request,
                     librarianId,
@@ -301,7 +301,7 @@ public class BorrowingService {
         if (requestId < 1) {
             throw new IllegalArgumentException("requestId phải lớn hơn 0");
         }
-        ServiceValidator.optionalText(note, "note", 500);
+        ValidationUtil.optionalText(note, "note", 500);
         try {
             RenewalRequest request = borrowRepository.findRenewalRequestById(requestId)
                     .orElseThrow(() -> new IllegalArgumentException(
@@ -321,9 +321,9 @@ public class BorrowingService {
 
     public void returnCopy(String copyId, String condition, String note) {
         String librarianId = authService.requireLibrarian();
-        ServiceValidator.requireText(copyId, "copyId", 5);
-        ServiceValidator.oneOf(condition, "condition", "good", "damaged", "lost");
-        ServiceValidator.optionalText(note, "note", 500);
+        ValidationUtil.requireText(copyId, "copyId", 5);
+        ValidationUtil.oneOf(condition, "condition", "good", "damaged", "lost");
+        ValidationUtil.optionalText(note, "note", 500);
         returnCopy(copyId, librarianId, condition, note);
     }
 
@@ -336,9 +336,9 @@ public class BorrowingService {
             if (activeBorrow.getDueAt() == null) {
                 throw new IllegalStateException("Phiếu mượn không có ngày đến hạn");
             }
-            LocalDateTime returnedAt = LocalDateTime.now();
-            String returnNote = returnedAt.toLocalDate()
-                    .isAfter(activeBorrow.getDueAt().toLocalDate())
+            LocalDateTime returnedAt = DateUtil.now();
+            String returnNote = DateUtil.isAfter(
+                    returnedAt.toLocalDate(), activeBorrow.getDueAt().toLocalDate())
                     ? "Trả trễ hạn" : "Trả đúng hạn";
             if (note != null && !note.trim().isEmpty()) {
                 returnNote += "; " + note.trim();
@@ -407,8 +407,8 @@ public class BorrowingService {
             return "Độc giả đã sử dụng hết số lần gia hạn cho phép";
         }
 
-        long daysUntilDue = ChronoUnit.DAYS.between(
-                LocalDate.now(), activeBorrow.getDueAt().toLocalDate());
+        long daysUntilDue = DateUtil.daysBetween(
+                DateUtil.today(), activeBorrow.getDueAt().toLocalDate());
         if (daysUntilDue < 0) {
             return "Không thể gia hạn phiếu đã trễ hạn";
         }
@@ -420,7 +420,7 @@ public class BorrowingService {
 
     private BorrowingRule findCurrentRule(String readerId, LocalDateTime at)
             throws SQLException {
-        String readerType = borrowRepository.hasActiveSubscription(readerId, at)
+        String readerType = readerRepository.hasActiveSubscription(readerId, at)
                 ? SUBSCRIBER : REGULAR;
         return ruleRepository.findActiveByReaderType(readerType)
                 .orElseThrow(() -> new IllegalStateException(
@@ -428,7 +428,8 @@ public class BorrowingService {
     }
 
     private static void validateBorrowDate(LocalDate borrowDate, LocalDate createdDate) {
-        if (borrowDate.isBefore(createdDate) || borrowDate.isAfter(createdDate.plusDays(7))) {
+        if (!DateUtil.isWithinInclusiveRange(
+                borrowDate, createdDate, DateUtil.addDays(createdDate, 7))) {
             throw new IllegalArgumentException(
                     "Ngày mượn phải nằm trong khoảng từ hôm nay đến 7 ngày tiếp theo");
         }
@@ -484,7 +485,7 @@ public class BorrowingService {
             throw new IllegalStateException("Độc giả cần cập nhật ngày tháng năm sinh để mượn sách này.");
         }
 
-        int readerAge = Period.between(reader.getDob(), LocalDate.now()).getYears();
+        int readerAge = DateUtil.calculateAge(reader.getDob(), DateUtil.today());
         if (readerAge < requiredAge) {
             throw new IllegalStateException(
                     "Độc giả chưa đủ tuổi để mượn sách này.");

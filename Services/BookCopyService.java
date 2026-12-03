@@ -1,6 +1,7 @@
 package Services;
 
 import Repositories.BookCopyRepository;
+import Utilities.ValidationUtil;
 
 import java.sql.SQLException;
 import java.util.Locale;
@@ -25,7 +26,7 @@ public class BookCopyService {
     }
 
     public Optional<BookCopy> findById(String copyId) {
-        ServiceValidator.requireText(copyId, "copyId", 5);
+        ValidationUtil.requireText(copyId, "copyId", 5);
         try {
             return repository.findById(copyId);
         } catch (Exception ex) {
@@ -39,7 +40,7 @@ public class BookCopyService {
     }
 
     public void addCopyForBook(String bookId) {
-        ServiceValidator.requireText(bookId, "bookId", 20);
+        ValidationUtil.requireText(bookId, "bookId", 20);
         try {
             String copyId = String.format(
                     Locale.ROOT, "CP%03d", repository.getNextCopyIdSequence());
@@ -58,9 +59,9 @@ public class BookCopyService {
 
     public void addCopy(BookCopy bookCopy) {
         Objects.requireNonNull(bookCopy, "bookCopy không được null");
-        ServiceValidator.requireText(bookCopy.getCopyId(), "copyId", 5);
-        ServiceValidator.requireText(bookCopy.getBookId(), "bookId", 20);
-        ServiceValidator.requireText(bookCopy.getCopyCode(), "copyCode", 50);
+        ValidationUtil.requireText(bookCopy.getCopyId(), "copyId", 5);
+        ValidationUtil.requireText(bookCopy.getBookId(), "bookId", 20);
+        ValidationUtil.requireText(bookCopy.getCopyCode(), "copyCode", 50);
 
         if (bookCopy.getCopyStatus() == null) {
             bookCopy.setCopyStatus(AVAILABLE);
@@ -78,9 +79,9 @@ public class BookCopyService {
 
     public void update(BookCopy bookCopy) {
         Objects.requireNonNull(bookCopy, "bookCopy không được null");
-        ServiceValidator.requireText(bookCopy.getCopyId(), "copyId", 5);
-        ServiceValidator.requireText(bookCopy.getBookId(), "bookId", 20);
-        ServiceValidator.requireText(bookCopy.getCopyCode(), "copyCode", 50);
+        ValidationUtil.requireText(bookCopy.getCopyId(), "copyId", 5);
+        ValidationUtil.requireText(bookCopy.getBookId(), "bookId", 20);
+        ValidationUtil.requireText(bookCopy.getCopyCode(), "copyCode", 50);
         validateCopyStatus(bookCopy.getCopyStatus());
 
         try {
@@ -100,7 +101,7 @@ public class BookCopyService {
     }
 
     public void deleteById(String copyId) {
-        ServiceValidator.requireText(copyId, "copyId", 5);
+        ValidationUtil.requireText(copyId, "copyId", 5);
         try {
             if (!repository.exists(copyId)) {
                 throw new IllegalArgumentException(
@@ -117,7 +118,7 @@ public class BookCopyService {
     }
 
     private static void validateCopyStatus(String status) {
-        ServiceValidator.oneOf(
+        ValidationUtil.oneOf(
                 status, "copyStatus", AVAILABLE, MAINTENANCE, RETIRED);
     }
 }

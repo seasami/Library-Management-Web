@@ -1,6 +1,9 @@
 package Services;
 
 import Repositories.UserRepository;
+import Utilities.ValidationUtil;
+import Utilities.PasswordUtil;
+import Utilities.ValidationUtil;
 
 import java.sql.SQLException;
 import java.util.Objects;
@@ -24,7 +27,7 @@ public class UserService {
     }
 
     public Optional<User> findById(String userId) {
-        ServiceValidator.requireText(userId, "userId", 30);
+        ValidationUtil.requireText(userId, "userId", 30);
         try {
             return repository.findById(userId);
         } catch (SQLException exception) {
@@ -34,7 +37,7 @@ public class UserService {
     }
 
     public Optional<User> findByUsername(String username) {
-        ServiceValidator.requireText(username, "username", 50);
+        ValidationUtil.requireText(username, "username", 50);
         try {
             return repository.findByUsername(username);
         } catch (SQLException exception) {
@@ -44,10 +47,10 @@ public class UserService {
     }
 
     public void create(String username, String email, String roleId, String password) {
-        ServiceValidator.requireText(username, "username", 50);
-        ServiceValidator.requireText(email, "email", 255);
-        ServiceValidator.email(email, "email");
-        ServiceValidator.requireText(roleId, "roleId", 30);
+        ValidationUtil.requireText(username, "username", 50);
+        ValidationUtil.requireText(email, "email", 255);
+        ValidationUtil.validateEmail(email);
+        ValidationUtil.requireText(roleId, "roleId", 30);
         try {
             String roleName = repository.findRoleNameById(roleId)
                     .orElseThrow(() -> new IllegalArgumentException(
@@ -89,12 +92,12 @@ public class UserService {
 
     static void prepareForCreate(User user, String password) {
         validateUserFields(user);
-        PasswordHasher.validatePassword(password);
+        PasswordUtil.validatePassword(password);
         if (user.getStatus() == null) {
             user.setStatus(ACTIVE);
         }
         validateUserStatus(user.getStatus());
-        user.setPasswordHash(PasswordHasher.hash(password));
+        user.setPasswordHash(PasswordUtil.hash(password));
     }
 
     public void update(User user) {
@@ -116,7 +119,7 @@ public class UserService {
     }
 
     public void deleteById(String userId) {
-        ServiceValidator.requireText(userId, "userId", 30);
+        ValidationUtil.requireText(userId, "userId", 30);
         try {
             if (!repository.exists(userId)) {
                 throw new IllegalArgumentException("Không tìm thấy người dùng với ID: " + userId);
@@ -133,19 +136,19 @@ public class UserService {
 
     static void validateUserFields(User user) {
         Objects.requireNonNull(user, "Object User không được null");
-        ServiceValidator.requireText(user.getUserId(), "userId", 30);
-        ServiceValidator.requireText(user.getRoleId(), "role", 30);
-        ServiceValidator.requireText(user.getUsername(), "username", 50);
-        ServiceValidator.requireText(user.getEmail(), "email", 255);
-        ServiceValidator.email(user.getEmail(), "email");
-        ServiceValidator.optionalText(user.getFullName(), "fullName", 150);
-        ServiceValidator.optionalText(user.getPhone(), "phone", 10);
+        ValidationUtil.requireText(user.getUserId(), "userId", 30);
+        ValidationUtil.requireText(user.getRoleId(), "role", 30);
+        ValidationUtil.requireText(user.getUsername(), "username", 50);
+        ValidationUtil.requireText(user.getEmail(), "email", 255);
+        ValidationUtil.validateEmail(user.getEmail());
+        ValidationUtil.optionalText(user.getFullName(), "fullName", 150);
+        ValidationUtil.optionalText(user.getPhone(), "phone", 10);
         if (user.getPhone() != null) {
-            ServiceValidator.digitsWithLeadingZero(user.getPhone(), "phone", 10);
+            ValidationUtil.validatePhoneNumber(user.getPhone());
         }
     }
 
     static void validateUserStatus(String status) {
-        ServiceValidator.oneOf(status, "status", ACTIVE, RESTRICTED, LOCKED);
+        ValidationUtil.oneOf(status, "status", ACTIVE, RESTRICTED, LOCKED);
     }
 }
