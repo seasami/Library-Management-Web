@@ -18,7 +18,7 @@ public class LoginView {
         this.input = Objects.requireNonNull(input, "Input không được null");
     }
 
-    public void displayLogin() {
+    public boolean displayLogin() {
         System.out.println("Đăng nhập vào hệ thống");
         System.out.print("Tên người dùng: ");
         String username = input.nextLine();
@@ -28,8 +28,10 @@ public class LoginView {
         try {
             authService.login(username, password);
             System.out.println("Đăng nhập thành công.");
+            return true;
         } catch (IllegalArgumentException | IllegalStateException exception) {
             System.out.println("Đăng nhập thất bại: " + exception.getMessage());
+            return false;
         }
     }
 }

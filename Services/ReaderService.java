@@ -66,7 +66,8 @@ public class ReaderService {
             repository.insert(reader);
         } catch (SQLException exception) {
             throw new IllegalStateException(
-                    "Không thể tạo độc giả với ID: " + reader.getUserId(), exception);
+                    "Không thể tạo độc giả với ID: " + reader.getUserId()
+                            + ": " + exception.getMessage(), exception);
         } finally {
             reader.setPasswordHash(null);
         }

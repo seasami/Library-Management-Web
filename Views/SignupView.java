@@ -18,7 +18,7 @@ public class SignupView {
         this.input = Objects.requireNonNull(input, "Input không được null");
     }
     
-    public void displaySignUp() {
+    public boolean displaySignUp() {
         System.out.println("Đăng ký tài khoản");
         System.out.print("Tên người dùng: ");
         String username = input.nextLine();
@@ -30,8 +30,17 @@ public class SignupView {
         try {
             authService.registerReader(username, email, password);
             System.out.println("Đăng ký thành công.");
+            return true;
         } catch (IllegalArgumentException | IllegalStateException exception) {
-            System.out.println("Đăng ký thất bại: " + exception.getMessage());
+            Throwable cause = exception;
+            while (cause.getCause() != null) {
+                cause = cause.getCause();
+            }
+            String detail = cause == exception
+                    ? exception.getMessage()
+                    : cause.getMessage();
+            System.out.println("Đăng ký thất bại: " + detail);
+            return false;
         }
     }
 }

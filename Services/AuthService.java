@@ -53,7 +53,8 @@ public class AuthService {
             readerService.create(reader, password);
             return reader.getUserId();
         } catch (SQLException exception) {
-            throw new IllegalStateException("Không thể đăng ký độc giả", exception);
+            throw new IllegalStateException(
+                    "Không thể đăng ký độc giả: " + exception.getMessage(), exception);
         }
     }
 
