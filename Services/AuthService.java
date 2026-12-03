@@ -9,6 +9,8 @@ import java.sql.SQLException;
 import java.util.Objects;
 import java.util.Optional;
 
+import Models.Librarian;
+import Models.Manager;
 import Models.Reader;
 import Models.User;
 
@@ -127,57 +129,105 @@ public class AuthService {
         return currentUser != null;
     }
 
+    public synchronized Optional<User> getCurrentUser() {
+        if (currentUser == null) {
+            return Optional.empty();
+        }
+        try {
+            Optional<User> latestUser = userRepository.findById(currentUser.getUserId());
+            latestUser.ifPresent(user -> currentUser = user);
+            return latestUser;
+        } catch (SQLException exception) {
+            throw new IllegalStateException("Không thể tải thông tin tài khoản", exception);
+        }
+    }
+
+    public synchronized Optional<String> getCurrentRoleName() {
+        Optional<User> user = getCurrentUser();
+        if (user.isEmpty()) {
+            return Optional.empty();
+        }
+        try {
+            return userRepository.findRoleNameById(user.get().getRoleId());
+        } catch (SQLException exception) {
+            throw new IllegalStateException("Không thể xác định vai trò tài khoản", exception);
+        }
+    }
+
+    public synchronized Optional<Reader> getCurrentReader() {
+        Optional<String> userId = getCurrentUserId();
+        if (userId.isEmpty()) {
+            return Optional.empty();
+        }
+        return readerService.findById(userId.get());
+    }
+
+    public synchronized Optional<Librarian> getCurrentLibrarian() {
+        Optional<String> userId = getCurrentUserId();
+        if (userId.isEmpty()) {
+            return Optional.empty();
+        }
+        try {
+            return userRepository.findLibrarianById(userId.get());
+        } catch (SQLException exception) {
+            throw new IllegalStateException("Không thể tải hồ sơ thủ thư", exception);
+        }
+    }
+
+    public synchronized Optional<Manager> getCurrentManager() {
+        Optional<String> userId = getCurrentUserId();
+        if (userId.isEmpty()) {
+            return Optional.empty();
+        }
+        try {
+            return userRepository.findManagerById(userId.get());
+        } catch (SQLException exception) {
+            throw new IllegalStateException("Không thể tải hồ sơ quản lý", exception);
+        }
+    }
+
     public synchronized Optional<String> getCurrentUserId() {
         return currentUser == null
                 ? Optional.empty()
                 : Optional.of(currentUser.getUserId());
     }
 
-    public synchronized String requireRole(String roleName) {
-        return requireAnyRole(roleName);
+    public synchronized boolean requireRole(String roleName) {
+        Objects.requireNonNull(roleName, "Tên vai trò không được null");
+        Optional<String> currentRoleName = getCurrentRoleName();
+        if (currentRoleName.isEmpty()) {
+            throw new IllegalStateException("Cần có vai trò để sử dụng chức năng này.");
+        }
+        return currentRoleName.get().equalsIgnoreCase(roleName);
     }
 
     public synchronized String requireLibrarian() {
-        return requireRole("Librarian");
+        if (!requireRole("Librarian")) {
+            throw new IllegalStateException("Chức năng này chỉ dành cho thủ thư.");
+        }
+        return getCurrentUserId().orElseThrow(() ->
+                new IllegalStateException("Cần có vai trò để sử dụng chức năng này."));
     }
 
     public synchronized String requireManager() {
-        return requireRole("Manager");
+        if (!requireRole("Manager")) {
+            throw new IllegalStateException("Chức năng này chỉ dành cho quản lý.");
+        }
+        return getCurrentUserId().orElseThrow(() ->
+                new IllegalStateException("Cần có vai trò để sử dụng chức năng này."));
     }
 
     public synchronized String requireReader() {
-        return requireRole("Reader");
+        if (!requireRole("Reader")) {
+            throw new IllegalStateException("Chức năng này chỉ dành cho độc giả.");
+        }
+        return getCurrentUserId().orElseThrow(() ->
+                new IllegalStateException("Cần có vai trò để sử dụng chức năng này."));
     }
 
-    private String requireAnyRole(String... roleNames) {
-        if (currentUser == null) {
-            throw new IllegalStateException("Cần đăng nhập trước khi thực hiện thao tác");
-        }
-        try {
-            User latestUser = userRepository.findById(currentUser.getUserId())
-                    .orElseThrow(() -> new IllegalStateException(
-                            "Tài khoản đăng nhập không tồn tại"));
-            if (!"active".equals(latestUser.getStatus())) {
-                throw new IllegalStateException("Tài khoản không hoạt động");
-            }
-            String latestRoleName = userRepository.findRoleNameById(latestUser.getRoleId())
-                    .orElseThrow(() -> new IllegalStateException(
-                            "Không tìm thấy role cho tài khoản"));
-            boolean authorized = false;
-            for (String roleName : roleNames) {
-                if (Objects.equals(latestRoleName, roleName)) {
-                    authorized = true;
-                    break;
-                }
-            }
-            if (!authorized) {
-                throw new IllegalStateException("Không có quyền thực hiện thao tác này");
-            }
-            currentUser = latestUser;
-            return latestUser.getUserId();
-        } catch (SQLException exception) {
-            throw new IllegalStateException(
-                    "Không thể xác minh quyền tài khoản", exception);
+    public synchronized void requireLoggedIn() {
+        if (!isLoggedIn()) {
+            throw new IllegalStateException("Cần đăng nhập để sử dụng chức năng này.");
         }
     }
 

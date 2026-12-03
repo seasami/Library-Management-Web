@@ -1,9 +1,17 @@
 package Controllers;
 
+import Models.Librarian;
+import Models.Manager;
+import Models.Reader;
+import Models.User;
 import Services.AuthService;
+import Views.LibrarianProfileView;
 import Views.LoginView;
 import Views.LogoutView;
+import Views.ManagerView;
+import Views.ReaderProfileView;
 import Views.SignupView;
+import Views.UserProfileView;
 
 import java.util.Objects;
 import java.util.Scanner;
@@ -33,7 +41,9 @@ public class AccountController {
         while (running) {
             System.out.println("\n=== HỆ THỐNG QUẢN LÝ THƯ VIỆN ===");
             if (authService.isLoggedIn()) {
+                System.out.println("Xin chào, " + authService.getCurrentUser().map(User::getUsername).orElse("Người dùng"));
                 System.out.println("1. Đăng xuất");
+                System.out.println("2. Xem hồ sơ cá nhân");
             } else {
                 System.out.println("1. Đăng nhập");
                 System.out.println("2. Đăng ký");
@@ -50,13 +60,13 @@ public class AccountController {
                     }
                     break;
                 case "2":
-                    if (!authService.isLoggedIn()) {
+                    if (authService.isLoggedIn()) {
+                        displayPersonalProfile();
+                    } else {
                         boolean registered = signupView.displaySignUp();
                         if (registered) {
                             loginView.displayLogin();
                         }
-                    } else {
-                        System.out.println("Lựa chọn không hợp lệ. Vui lòng chọn lại.");
                     }
                     break;
                 case "0":
@@ -67,6 +77,63 @@ public class AccountController {
                     System.out.println("Lựa chọn không hợp lệ. Vui lòng chọn lại.");
                     break;
             }
+        }
+    }
+
+    private void displayPersonalProfile() {
+        if (!authService.isLoggedIn()) {
+            System.out.println("Bạn cần đăng nhập để xem hồ sơ cá nhân.");
+            return;
+        }
+
+        try {
+            User user = authService.getCurrentUser().orElseThrow(
+                    () -> new IllegalStateException("Không thể tải thông tin tài khoản"));
+            String roleName = authService.getCurrentRoleName().orElse("Không xác định");
+
+            new UserProfileView(
+                    authService,
+                    user.getUsername(),
+                    user.getEmail(),
+                    roleName,
+                    user.getFullName(),
+                    user.getPhone(),
+                    user.getStatus()).displayUserProfile();
+
+            switch (roleName) {
+                case "Reader":
+                    Reader reader = authService.getCurrentReader().orElse(null);
+                    new ReaderProfileView(
+                            authService,
+                            reader == null ? null : reader.getDob(),
+                            reader == null ? null : reader.getCitizenId())
+                            .displayReaderProfile();
+                    break;
+                case "Librarian":
+                    Librarian librarian = authService.getCurrentLibrarian().orElse(null);
+                    new LibrarianProfileView(
+                            authService,
+                            librarian == null ? null : librarian.getWarehouseCode(),
+                            librarian == null ? null : librarian.getWorkShift())
+                            .displayLibrarianProfile();
+                    break;
+                case "Manager":
+                    Manager manager = authService.getCurrentManager().orElse(null);
+                    new ManagerView(
+                            authService,
+                            manager == null ? null : manager.getEmployeeCode(),
+                            manager == null ? null : manager.getOfficeLocation(),
+                            manager == null || manager.getAppointedAt() == null
+                                    ? null
+                                    : manager.getAppointedAt().toString())
+                            .displayManagerProfile();
+                    break;
+                default:
+                    System.out.println("Vai trò này chưa có thông tin hồ sơ bổ sung.");
+                    break;
+            }
+        } catch (IllegalStateException exception) {
+            System.out.println("Không thể xem hồ sơ cá nhân: " + exception.getMessage());
         }
     }
 

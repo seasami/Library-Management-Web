@@ -4,7 +4,6 @@ import Repositories.ReaderRepository;
 import Repositories.UserRepository;
 import Utilities.PasswordUtil;
 import Utilities.ValidationUtil;
-import Utilities.ValidationUtil;
 
 import java.sql.SQLException;
 import java.util.Objects;

@@ -4,6 +4,7 @@ import Repositories.BookRepository;
 import Utilities.ValidationUtil;
 
 import java.sql.SQLException;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -30,10 +31,17 @@ public class BookService {
                 Objects.requireNonNull(bookCopyService, "Object BookCopy Service không được null");
     }
 
+    public List<Book> findAll() {
+        try {
+            return repository.all();
+        } catch (SQLException exception) {
+            throw new IllegalStateException("Không thể tải danh sách tựa sách", exception);
+        }
+    }
+
     public Optional<Book> findById(String bookId) {
         ValidationUtil.requireText(bookId, "bookId", 20);
         try {
-            System.out.println("Tìm thấy sách với ID: " + bookId);
             return repository.findById(bookId);
         } catch (SQLException exception) {
             System.err.println("Lỗi khi tìm sách với ID: " + bookId);

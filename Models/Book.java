@@ -13,6 +13,10 @@ public class Book {
     private int availableCopies;
     private String status;
     private String description;
+    private String authorNames;
+    private String categoryName;
+    private String secondaryCategoryName;
+    private String publisherName;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 
@@ -113,6 +117,38 @@ public class Book {
 
     public void setDescription(String description) {
         this.description = description;
+    }
+
+    public String getAuthorNames() {
+        return authorNames;
+    }
+
+    public void setAuthorNames(String authorNames) {
+        this.authorNames = authorNames;
+    }
+
+    public String getCategoryName() {
+        return categoryName;
+    }
+
+    public void setCategoryName(String categoryName) {
+        this.categoryName = categoryName;
+    }
+
+    public String getSecondaryCategoryName() {
+        return secondaryCategoryName;
+    }
+
+    public void setSecondaryCategoryName(String secondaryCategoryName) {
+        this.secondaryCategoryName = secondaryCategoryName;
+    }
+
+    public String getPublisherName() {
+        return publisherName;
+    }
+
+    public void setPublisherName(String publisherName) {
+        this.publisherName = publisherName;
     }
 
     public LocalDateTime getCreatedAt() {

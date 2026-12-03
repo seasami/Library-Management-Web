@@ -1,5 +1,7 @@
 package Utilities;
 
+import java.time.LocalDate;
+
 public final class ValidationUtil {
     private ValidationUtil() {
     }
@@ -59,5 +61,28 @@ public final class ValidationUtil {
         }
         throw new IllegalArgumentException(
                 field + " chỉ nhận: " + String.join(", ", allowedValues));
+    }
+
+    public static String displayString(String value) {
+        return value == null || value.trim().isEmpty() ? "Chưa cập nhật" : value;
+    }
+
+    public static String displayInt(int value) {
+        return value < 0 ? "Chưa cập nhật" : String.valueOf(value);
+    }
+
+    public static String isAgeRestrict(Integer minReaderAge) {
+        if (minReaderAge == null) {
+            return "Chưa cập nhật";
+        }
+        return minReaderAge == 0 ? "Không giới hạn tuổi" : String.valueOf(minReaderAge);
+    }
+
+    public static String displayDate(LocalDate date) {
+        return date == null ? "Chưa cập nhật" : date.toString();
+    }
+
+    public static String displayCategory(String value) {
+        return value == null || value.trim().isEmpty() ? "Trống" : value;
     }
 }

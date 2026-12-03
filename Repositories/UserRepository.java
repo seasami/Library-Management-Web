@@ -5,11 +5,15 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
+import java.sql.Date;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
+import Models.Librarian;
+import Models.Manager;
 import Models.User;
 
 public class UserRepository {
@@ -55,6 +59,67 @@ public class UserRepository {
                 return resultSet.next()
                         ? Optional.of(mapUser(resultSet))
                         : Optional.empty();
+            }
+        }
+    }
+
+    public Optional<Librarian> findLibrarianById(String userId) throws SQLException {
+        String sql = "SELECT u.user_id, u.role_id, u.created_at, u.updated_at, u.username, "
+                + "u.email, u.password_hash, u.full_name, u.phone, u.status, "
+                + "l.warehouse_code, l.work_shift "
+                + "FROM `user` u JOIN librarian l ON l.user_id = u.user_id WHERE u.user_id = ?";
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, userId);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                if (!resultSet.next()) {
+                    return Optional.empty();
+                }
+                Timestamp createdAt = resultSet.getTimestamp("created_at");
+                return Optional.of(new Librarian(
+                        resultSet.getString("user_id"),
+                        resultSet.getString("role_id"),
+                        createdAt == null ? LocalDateTime.now() : createdAt.toLocalDateTime(),
+                        resultSet.getString("username"),
+                        resultSet.getString("email"),
+                        resultSet.getString("password_hash"),
+                        resultSet.getString("full_name"),
+                        resultSet.getString("phone"),
+                        resultSet.getString("status"),
+                        resultSet.getString("warehouse_code"),
+                        resultSet.getString("work_shift")));
+            }
+        }
+    }
+
+    public Optional<Manager> findManagerById(String userId) throws SQLException {
+        String sql = "SELECT u.user_id, u.role_id, u.created_at, u.updated_at, u.username, "
+                + "u.email, u.password_hash, u.full_name, u.phone, u.status, "
+                + "m.employee_code, m.office_location, m.appointed_at "
+                + "FROM `user` u JOIN manager m ON m.user_id = u.user_id WHERE u.user_id = ?";
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, userId);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                if (!resultSet.next()) {
+                    return Optional.empty();
+                }
+                Timestamp createdAt = resultSet.getTimestamp("created_at");
+                Date appointedAt = resultSet.getDate("appointed_at");
+                LocalDate appointedLocalDate = appointedAt == null ? null : appointedAt.toLocalDate();
+                return Optional.of(new Manager(
+                        resultSet.getString("user_id"),
+                        resultSet.getString("role_id"),
+                        createdAt == null ? LocalDateTime.now() : createdAt.toLocalDateTime(),
+                        resultSet.getString("username"),
+                        resultSet.getString("email"),
+                        resultSet.getString("password_hash"),
+                        resultSet.getString("full_name"),
+                        resultSet.getString("phone"),
+                        resultSet.getString("status"),
+                        resultSet.getString("employee_code"),
+                        resultSet.getString("office_location"),
+                        appointedLocalDate));
             }
         }
     }

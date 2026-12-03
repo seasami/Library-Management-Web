@@ -13,9 +13,16 @@ import Models.Book;
 
 public class BookRepository {
     public List<Book> all() throws SQLException {
-        String sql = "SELECT book_id, title, category_id, secondary_category_id, "
-                + "publisher_id, publication_year, min_reader_age, status, description, "
-                + "created_at, updated_at, available_copies FROM book ORDER BY book_id";
+        String sql = "SELECT b.book_id, b.title, b.category_id, b.secondary_category_id, "
+                + "b.publisher_id, b.publication_year, b.min_reader_age, b.status, b.description, "
+                + "b.created_at, b.updated_at, b.available_copies, "
+                + "(SELECT GROUP_CONCAT(DISTINCT a.author_name ORDER BY a.author_name SEPARATOR ', ') "
+                + "FROM book_author ba JOIN author a ON a.author_id = ba.author_id "
+                + "WHERE ba.book_id = b.book_id) AS author_names, "
+                + "(SELECT c.category_name FROM category c WHERE c.category_id = b.category_id) AS category_name, "
+                + "(SELECT sc.category_name FROM category sc WHERE sc.category_id = b.secondary_category_id) AS secondary_category_name, "
+                + "(SELECT p.publisher_name FROM publisher p WHERE p.publisher_id = b.publisher_id) AS publisher_name "
+                + "FROM book b ORDER BY b.book_id";
         List<Book> books = new ArrayList<>();
 
         try (Connection connection = DatabaseConnection.getConnection();
@@ -29,9 +36,16 @@ public class BookRepository {
     }
 
     public Optional<Book> findByTitle(String title) throws SQLException {
-        String sql = "SELECT book_id, title, category_id, secondary_category_id, "
-                + "publisher_id, publication_year, min_reader_age, status, description, "
-                + "created_at, updated_at, available_copies FROM book WHERE title = ?";
+        String sql = "SELECT b.book_id, b.title, b.category_id, b.secondary_category_id, "
+                + "b.publisher_id, b.publication_year, b.min_reader_age, b.status, b.description, "
+                + "b.created_at, b.updated_at, b.available_copies, "
+                + "(SELECT GROUP_CONCAT(DISTINCT a.author_name ORDER BY a.author_name SEPARATOR ', ') "
+                + "FROM book_author ba JOIN author a ON a.author_id = ba.author_id "
+                + "WHERE ba.book_id = b.book_id) AS author_names, "
+                + "(SELECT c.category_name FROM category c WHERE c.category_id = b.category_id) AS category_name, "
+                + "(SELECT sc.category_name FROM category sc WHERE sc.category_id = b.secondary_category_id) AS secondary_category_name, "
+                + "(SELECT p.publisher_name FROM publisher p WHERE p.publisher_id = b.publisher_id) AS publisher_name "
+                + "FROM book b WHERE b.title = ?";
 
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
@@ -45,10 +59,16 @@ public class BookRepository {
     }
 
     public Optional<Book> findById(String bookId) throws SQLException {
-        String sql = "SELECT book_id, title, category_id, secondary_category_id, "
-                + "publisher_id, publication_year, "
-                + "min_reader_age, status, description, created_at, updated_at, "
-                + "available_copies FROM book WHERE book_id = ?";
+        String sql = "SELECT b.book_id, b.title, b.category_id, b.secondary_category_id, "
+                + "b.publisher_id, b.publication_year, b.min_reader_age, b.status, b.description, "
+                + "b.created_at, b.updated_at, b.available_copies, "
+                + "(SELECT GROUP_CONCAT(DISTINCT a.author_name ORDER BY a.author_name SEPARATOR ', ') "
+                + "FROM book_author ba JOIN author a ON a.author_id = ba.author_id "
+                + "WHERE ba.book_id = b.book_id) AS author_names, "
+                + "(SELECT c.category_name FROM category c WHERE c.category_id = b.category_id) AS category_name, "
+                + "(SELECT sc.category_name FROM category sc WHERE sc.category_id = b.secondary_category_id) AS secondary_category_name, "
+                + "(SELECT p.publisher_name FROM publisher p WHERE p.publisher_id = b.publisher_id) AS publisher_name "
+                + "FROM book b WHERE b.book_id = ?";
 
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
@@ -161,6 +181,14 @@ public class BookRepository {
                 createdAt == null ? null : createdAt.toLocalDateTime(),
                 updatedAt == null ? null : updatedAt.toLocalDateTime());
         book.setAvailableCopies(resultSet.getInt("available_copies"));
+        try {
+            book.setAuthorNames(resultSet.getString("author_names"));
+            book.setCategoryName(resultSet.getString("category_name"));
+            book.setSecondaryCategoryName(resultSet.getString("secondary_category_name"));
+            book.setPublisherName(resultSet.getString("publisher_name"));
+        } catch (SQLException exception) {
+            // Queries for a single book may use the older column set.
+        }
         return book;
     }
 

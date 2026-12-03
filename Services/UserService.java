@@ -3,7 +3,6 @@ package Services;
 import Repositories.UserRepository;
 import Utilities.ValidationUtil;
 import Utilities.PasswordUtil;
-import Utilities.ValidationUtil;
 
 import java.sql.SQLException;
 import java.util.Objects;
