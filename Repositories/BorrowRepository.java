@@ -25,18 +25,37 @@ public class BorrowRepository {
              PreparedStatement statement = connection.prepareStatement(sql);
               ResultSet resultSet = statement.executeQuery()) {
              while (resultSet.next()) {
-                 Timestamp borrowedAt = resultSet.getTimestamp("borrowed_at");
-                 BorrowSlip borrowSlip = new BorrowSlip(
-                         resultSet.getString("slip_id"),
-                         resultSet.getString("reader_id"),
-                         resultSet.getString("review_by"),
-                         borrowedAt == null ? null : borrowedAt.toLocalDateTime(),
-                         resultSet.getString("slip_status"),
-                         resultSet.getString("note"));
-                 borrowSlips.add(borrowSlip);
+                 borrowSlips.add(readBorrowSlip(resultSet));
              }
         }
         return borrowSlips;
+    }
+
+    public List<BorrowSlip> findBySlipStatus(String slipStatus) throws SQLException {
+        String sql = "SELECT slip_id, reader_id, review_by, borrowed_at, slip_status, note "
+                + "FROM borrow_slip WHERE slip_status = ? ORDER BY slip_id";
+        List<BorrowSlip> borrowSlips = new ArrayList<>();
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, slipStatus);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                while (resultSet.next()) {
+                    borrowSlips.add(readBorrowSlip(resultSet));
+                }
+            }
+        }
+        return borrowSlips;
+    }
+
+    private static BorrowSlip readBorrowSlip(ResultSet resultSet) throws SQLException {
+        Timestamp borrowedAt = resultSet.getTimestamp("borrowed_at");
+        return new BorrowSlip(
+                resultSet.getString("slip_id"),
+                resultSet.getString("reader_id"),
+                resultSet.getString("review_by"),
+                borrowedAt == null ? null : borrowedAt.toLocalDateTime(),
+                resultSet.getString("slip_status"),
+                resultSet.getString("note"));
     }
 
     public OptionalInt findMinimumAgeForCopy(String copyId) throws SQLException {
@@ -186,21 +205,31 @@ public class BorrowRepository {
                 if (!resultSet.next()) {
                     return java.util.Optional.empty();
                 }
-                Timestamp dueAt = resultSet.getTimestamp("due_at");
-                Timestamp returnedAt = resultSet.getTimestamp("returned_at");
-                BorrowDetail detail = new BorrowDetail(
-                        resultSet.getString("detail_id"),
-                        resultSet.getString("slip_id"),
-                        resultSet.getString("copy_id"),
-                        dueAt == null ? null : dueAt.toLocalDateTime(),
-                        returnedAt == null ? null : returnedAt.toLocalDateTime(),
-                        resultSet.getString("return_condition"),
-                        resultSet.getString("return_confirmed_by"),
-                        resultSet.getString("note"));
-                detail.setRenewalCount(resultSet.getInt("renewal_count"));
-                return java.util.Optional.of(detail);
+                return java.util.Optional.of(readBorrowDetail(resultSet));
             }
         }
+    }
+
+    public List<BorrowDetail> findActiveBorrowsByReader(String readerId) throws SQLException {
+        String sql = "SELECT d.detail_id, d.slip_id, d.copy_id, d.due_at, "
+                + "d.renewal_count, d.returned_at, d.return_condition, "
+                + "d.return_confirmed_by, d.note "
+                + "FROM borrow_detail d "
+                + "JOIN borrow_slip s ON s.slip_id = d.slip_id "
+                + "WHERE s.reader_id = ? AND s.slip_status = 'borrowed' "
+                + "AND d.returned_at IS NULL "
+                + "ORDER BY d.due_at, d.detail_id";
+        List<BorrowDetail> details = new ArrayList<>();
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, readerId);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                while (resultSet.next()) {
+                    details.add(readBorrowDetail(resultSet));
+                }
+            }
+        }
+        return details;
     }
 
     public java.util.Optional<BorrowSlip> findSlipById(String slipId) throws SQLException {
@@ -234,24 +263,27 @@ public class BorrowRepository {
              PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setString(1, slipId);
             try (ResultSet resultSet = statement.executeQuery()) {
-                if (!resultSet.next()) {
-                    return java.util.Optional.empty();
-                }
-                Timestamp dueAt = resultSet.getTimestamp("due_at");
-                Timestamp returnedAt = resultSet.getTimestamp("returned_at");
-                BorrowDetail detail = new BorrowDetail(
-                        resultSet.getString("detail_id"),
-                        resultSet.getString("slip_id"),
-                        resultSet.getString("copy_id"),
-                        dueAt == null ? null : dueAt.toLocalDateTime(),
-                        returnedAt == null ? null : returnedAt.toLocalDateTime(),
-                        resultSet.getString("return_condition"),
-                        resultSet.getString("return_confirmed_by"),
-                        resultSet.getString("note"));
-                detail.setRenewalCount(resultSet.getInt("renewal_count"));
-                return java.util.Optional.of(detail);
+                return resultSet.next()
+                        ? java.util.Optional.of(readBorrowDetail(resultSet))
+                        : java.util.Optional.empty();
             }
         }
+    }
+
+    private static BorrowDetail readBorrowDetail(ResultSet resultSet) throws SQLException {
+        Timestamp dueAt = resultSet.getTimestamp("due_at");
+        Timestamp returnedAt = resultSet.getTimestamp("returned_at");
+        BorrowDetail detail = new BorrowDetail(
+                resultSet.getString("detail_id"),
+                resultSet.getString("slip_id"),
+                resultSet.getString("copy_id"),
+                dueAt == null ? null : dueAt.toLocalDateTime(),
+                returnedAt == null ? null : returnedAt.toLocalDateTime(),
+                resultSet.getString("return_condition"),
+                resultSet.getString("return_confirmed_by"),
+                resultSet.getString("note"));
+        detail.setRenewalCount(resultSet.getInt("renewal_count"));
+        return detail;
     }
 
     public List<RenewalRequest> findPendingRenewalRequests() throws SQLException {

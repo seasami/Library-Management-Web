@@ -22,6 +22,17 @@ public final class ValidationUtil {
         }
     }
 
+    public static Integer parseInteger(String value, String field) {
+        if (value == null || value.trim().isEmpty()) {
+            throw new IllegalArgumentException(field + " phải là số nguyên");
+        }
+        try {
+            return Integer.valueOf(value.trim());
+        } catch (NumberFormatException exception) {
+            throw new IllegalArgumentException(field + " phải là số nguyên hợp lệ", exception);
+        }
+    }
+
     public static void validateEmail(String email) {
         String pattern = "^[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+"
                 + "(?:\\.[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+)*@"

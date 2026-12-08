@@ -14,6 +14,7 @@ import java.util.Objects;
 import java.util.OptionalInt;
 
 import Models.BorrowDetail;
+import Models.BorrowSlip;
 import Models.BorrowingRule;
 import Models.Reader;
 import Models.RenewalRequest;
@@ -51,7 +52,10 @@ public class BorrowingService {
     }
 
     public BorrowDetail borrowBook(String bookId, LocalDate borrowDate) {
-        String readerId = authService.requireReader();
+        authService.requireReader();
+        String readerId = authService.getCurrentUserId()
+                .orElseThrow(() -> new IllegalStateException(
+                        "Không tìm thấy ID độc giả từ người dùng hiện tại"));
         ValidationUtil.requireText(bookId, "bookId", 20);
         LocalDate effectiveBorrowDate = borrowDate == null ? DateUtil.today() : borrowDate;
         return createRequest(readerId, bookId, effectiveBorrowDate);
@@ -112,7 +116,10 @@ public class BorrowingService {
     }
 
     public void approveBorrowRequest(String slipId) {
-        String reviewerId = authService.requireLibrarian();
+        authService.requireLibrarian();
+        String reviewerId = authService.getCurrentUserId()
+                .orElseThrow(() -> new IllegalStateException(
+                        "Không tìm thấy ID thủ thư từ người dùng hiện tại"));
         ValidationUtil.requireText(slipId, "slipId", 30);
         try {
             Models.BorrowSlip slip = findSlip(slipId);
@@ -134,7 +141,10 @@ public class BorrowingService {
     }
 
     public void rejectBorrowRequest(String slipId, String note) {
-        String reviewerId = authService.requireLibrarian();
+        authService.requireLibrarian();
+        String reviewerId = authService.getCurrentUserId()
+                .orElseThrow(() -> new IllegalStateException(
+                        "Không tìm thấy ID thủ thư từ người dùng hiện tại"));
         ValidationUtil.requireText(slipId, "slipId", 30);
         ValidationUtil.optionalText(note, "note", 500);
         try {
@@ -167,8 +177,32 @@ public class BorrowingService {
         }
     }
 
+    public List<BorrowSlip> getPendingBorrowRequests() {
+        return findBorrowSlipsByStatus("pending");
+    }
+
+    public List<BorrowSlip> getApprovedBorrowRequests() {
+        return findBorrowSlipsByStatus("approved");
+    }
+
+    public List<BorrowDetail> getCurrentReaderActiveBorrows() {
+        authService.requireReader();
+        String readerId = authService.getCurrentUserId()
+                .orElseThrow(() -> new IllegalStateException(
+                        "Không tìm thấy ID độc giả từ người dùng hiện tại"));
+        try {
+            findActiveReader(readerId);
+            return borrowRepository.findActiveBorrowsByReader(readerId);
+        } catch (SQLException exception) {
+            throw new IllegalStateException(
+                    "Không thể tải các bản sao đang được độc giả mượn", exception);
+        }
+    }
+
     public RenewalRequest requestRenewal(String copyId, int extensionDays) {
-        String readerId = authService.requireReader();
+        authService.requireReader();
+        String readerId = authService.getCurrentUserId().orElseThrow(() -> new IllegalStateException(
+                        "Không tìm thấy ID độc giả từ người dùng hiện tại"));
         ValidationUtil.requireText(copyId, "copyId", 5);
         try {
             findActiveReader(readerId);
@@ -234,7 +268,9 @@ public class BorrowingService {
     }
 
     public void approveRenewalRequest(long requestId) {
-        String librarianId = authService.requireLibrarian();
+        authService.requireLibrarian();
+        String librarianId = authService.getCurrentUserId().orElseThrow(() -> new IllegalStateException(
+                        "Không tìm thấy ID thủ thư từ người dùng hiện tại"));
         if (requestId < 1) {
             throw new IllegalArgumentException("requestId phải lớn hơn 0");
         }
@@ -297,7 +333,9 @@ public class BorrowingService {
     }
 
     public void rejectRenewalRequest(long requestId, String note) {
-        String librarianId = authService.requireLibrarian();
+        authService.requireLibrarian();
+        String librarianId = authService.getCurrentUserId().orElseThrow(() -> new IllegalStateException(
+                        "Không tìm thấy ID thủ thư từ người dùng hiện tại"));
         if (requestId < 1) {
             throw new IllegalArgumentException("requestId phải lớn hơn 0");
         }
@@ -320,7 +358,10 @@ public class BorrowingService {
     }
 
     public void returnCopy(String copyId, String condition, String note) {
-        String librarianId = authService.requireLibrarian();
+        authService.requireLibrarian();
+        String librarianId = authService.getCurrentUserId().orElseThrow(() -> new IllegalStateException(
+                        "Không tìm thấy ID thủ thư từ người dùng hiện tại"));
+        
         ValidationUtil.requireText(copyId, "copyId", 5);
         ValidationUtil.oneOf(condition, "condition", "good", "damaged", "lost");
         ValidationUtil.optionalText(note, "note", 500);
@@ -360,6 +401,16 @@ public class BorrowingService {
         return borrowRepository.findSlipById(slipId)
                 .orElseThrow(() -> new IllegalArgumentException(
                         "Không tìm thấy phiếu mượn: " + slipId));
+    }
+
+    private List<BorrowSlip> findBorrowSlipsByStatus(String status) {
+        authService.requireLibrarian();
+        try {
+            return borrowRepository.findBySlipStatus(status);
+        } catch (SQLException exception) {
+            throw new IllegalStateException(
+                    "Không thể tải danh sách phiếu mượn ở trạng thái " + status, exception);
+        }
     }
 
     private Models.BorrowDetail findSlipDetail(String slipId) throws SQLException {

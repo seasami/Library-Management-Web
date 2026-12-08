@@ -4,5 +4,6 @@
 /.env/
 /Tests
 /.github/
+AGENTS.md
 *.log
 .DS_Store

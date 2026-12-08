@@ -192,43 +192,43 @@ public class AuthService {
                 : Optional.of(currentUser.getUserId());
     }
 
-    public synchronized boolean requireRole(String roleName) {
+    public synchronized boolean roleValidate(String roleName) {
         Objects.requireNonNull(roleName, "Tên vai trò không được null");
         Optional<String> currentRoleName = getCurrentRoleName();
         if (currentRoleName.isEmpty()) {
             throw new IllegalStateException("Cần có vai trò để sử dụng chức năng này.");
+        } else if (!currentRoleName.get().equalsIgnoreCase(roleName)) {
+            throw new IllegalStateException("Vai trò hiện tại không hợp lệ: " + currentRoleName.get());
         }
-        return currentRoleName.get().equalsIgnoreCase(roleName);
+        return true;
     }
 
-    public synchronized String requireLibrarian() {
-        if (!requireRole("Librarian")) {
+    public synchronized boolean requireLibrarian() {
+        if (!roleValidate("Librarian")) {
             throw new IllegalStateException("Chức năng này chỉ dành cho thủ thư.");
         }
-        return getCurrentUserId().orElseThrow(() ->
-                new IllegalStateException("Cần có vai trò để sử dụng chức năng này."));
+        return true;
     }
 
-    public synchronized String requireManager() {
-        if (!requireRole("Manager")) {
+    public synchronized boolean requireManager() {
+        if (!roleValidate("Manager")) {
             throw new IllegalStateException("Chức năng này chỉ dành cho quản lý.");
         }
-        return getCurrentUserId().orElseThrow(() ->
-                new IllegalStateException("Cần có vai trò để sử dụng chức năng này."));
+        return true;
     }
 
-    public synchronized String requireReader() {
-        if (!requireRole("Reader")) {
+    public synchronized boolean requireReader() {
+        if (!roleValidate("Reader")) {
             throw new IllegalStateException("Chức năng này chỉ dành cho độc giả.");
         }
-        return getCurrentUserId().orElseThrow(() ->
-                new IllegalStateException("Cần có vai trò để sử dụng chức năng này."));
+        return true;
     }
 
-    public synchronized void requireLoggedIn() {
+    public synchronized boolean requireLoggedIn() {
         if (!isLoggedIn()) {
             throw new IllegalStateException("Cần đăng nhập để sử dụng chức năng này.");
         }
+        return true;
     }
 
     private static IllegalArgumentException invalidCredentials() {
