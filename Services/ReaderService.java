@@ -6,6 +6,8 @@ import Utilities.PasswordUtil;
 import Utilities.ValidationUtil;
 
 import java.sql.SQLException;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -49,6 +51,17 @@ public class ReaderService {
         } catch (SQLException exception) {
             System.err.println("Lỗi khi tìm kiếm độc giả với username: " + exception.getMessage());
             return Optional.empty();
+        }
+    }
+
+    public Optional<String> findActiveSubscriptionPlanName(
+            String readerId, LocalDateTime at) {
+        ValidationUtil.requireText(readerId, "readerId", 30);
+        try {
+            return repository.findActiveSubscriptionPlanName(readerId, at);
+        } catch (SQLException exception) {
+            throw new IllegalStateException(
+                    "Không thể tải gói đăng ký của độc giả: " + readerId, exception);
         }
     }
 
@@ -99,9 +112,19 @@ public class ReaderService {
         UserService.validateUserStatus(reader.getStatus());
         validateReader(reader);
         try {
-            if (!repository.exists(reader.getUserId())) {
+            Reader currentReader = repository.findById(reader.getUserId())
+                    .orElseThrow(() -> new IllegalArgumentException(
+                            "Không tìm thấy độc giả: " + reader.getUserId()));
+            if (currentReader.getDob() != null
+                    && !currentReader.getDob().equals(reader.getDob())) {
                 throw new IllegalArgumentException(
-                        "Không tìm thấy độc giả: " + reader.getUserId());
+                        "Không thể thay đổi ngày sinh sau khi đã cập nhật");
+            }
+            if (userRepository.existsByUsername(reader.getUsername(), reader.getUserId())) {
+                throw new IllegalArgumentException("Username đã được sử dụng");
+            }
+            if (userRepository.existsByEmail(reader.getEmail(), reader.getUserId())) {
+                throw new IllegalArgumentException("Email đã được sử dụng");
             }
             int affected = repository.update(reader);
             if (affected == 0) {
@@ -133,6 +156,9 @@ public class ReaderService {
         ValidationUtil.optionalText(reader.getCitizenId(), "citizenId", 20);
         if (reader.getCitizenId() != null) {
             ValidationUtil.validateCitizenId(reader.getCitizenId());
+        }
+        if (reader.getDob() != null && reader.getDob().isAfter(LocalDate.now())) {
+            throw new IllegalArgumentException("Ngày sinh không thể ở tương lai");
         }
     }
 }

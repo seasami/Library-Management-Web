@@ -66,6 +66,98 @@ public class BookCopyRepository {
         return maxSequence + 1;
     }
 
+    public int countNonRetiredByBookId(String bookId) throws SQLException {
+        return countByBookId(bookId, "copy_status <> 'retired'");
+    }
+
+    public int countBorrowedByBookId(String bookId) throws SQLException {
+        String sql = "SELECT COUNT(DISTINCT bc.copy_id) FROM book_copy bc "
+                + "JOIN borrow_detail d ON d.copy_id = bc.copy_id "
+                + "JOIN borrow_slip s ON s.slip_id = d.slip_id "
+                + "WHERE bc.book_id = ? AND s.slip_status = 'borrowed' "
+                + "AND d.returned_at IS NULL";
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, bookId);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                resultSet.next();
+                return resultSet.getInt(1);
+            }
+        }
+    }
+
+    public int countRetirableByBookId(String bookId) throws SQLException {
+        return countByBookId(
+                bookId, "copy_status IN ('available', 'maintenance')");
+    }
+
+    private int countByBookId(String bookId, String condition) throws SQLException {
+        String sql = "SELECT COUNT(*) FROM book_copy WHERE book_id = ? AND " + condition;
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, bookId);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                resultSet.next();
+                return resultSet.getInt(1);
+            }
+        }
+    }
+
+    public void retireCopies(String bookId, int quantity) throws SQLException {
+        if (quantity == 0) {
+            return;
+        }
+
+        try (Connection connection = DatabaseConnection.getConnection()) {
+            connection.setAutoCommit(false);
+            try {
+                List<String> copyIds = new ArrayList<>();
+                String selectSql = "SELECT copy_id FROM book_copy "
+                        + "WHERE book_id = ? AND copy_status IN ('available', 'maintenance') "
+                        + "ORDER BY copy_id LIMIT ? FOR UPDATE";
+                try (PreparedStatement statement = connection.prepareStatement(selectSql)) {
+                    statement.setString(1, bookId);
+                    statement.setInt(2, quantity);
+                    try (ResultSet resultSet = statement.executeQuery()) {
+                        while (resultSet.next()) {
+                            copyIds.add(resultSet.getString("copy_id"));
+                        }
+                    }
+                }
+                if (copyIds.size() != quantity) {
+                    throw new IllegalStateException(
+                            "Không thể giảm số lượng vì một số bản sao đang được mượn "
+                                    + "hoặc có yêu cầu giữ chỗ");
+                }
+
+                try (PreparedStatement statement = connection.prepareStatement(
+                        "UPDATE book_copy SET copy_status = 'retired' "
+                                + "WHERE copy_id = ? "
+                                + "AND copy_status IN ('available', 'maintenance')")) {
+                    for (String copyId : copyIds) {
+                        statement.setString(1, copyId);
+                        statement.addBatch();
+                    }
+                    int[] updated = statement.executeBatch();
+                    for (int result : updated) {
+                        if (result != 1 && result != PreparedStatement.SUCCESS_NO_INFO) {
+                            throw new IllegalStateException(
+                                    "Không thể cập nhật trạng thái bản sao: " + result);
+                        }
+                    }
+                }
+                connection.commit();
+            } catch (SQLException | RuntimeException exception) {
+                try {
+                    connection.rollback();
+                } catch (SQLException rollbackException) {
+                    exception.addSuppressed(rollbackException);
+                }
+                throw exception;
+            }
+        }
+    }
+
     public Optional<BookCopy> findById(String copyId) throws SQLException {
         String sql = "SELECT copy_id, book_id, copy_code, copy_status, created_at FROM book_copy WHERE copy_id = ?";
 

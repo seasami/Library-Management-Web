@@ -66,9 +66,21 @@ public class BorrowController {
 
     private void runReaderMenu() {
         while (true) {
-            switch (borrowView.readReaderAction()) {
+            switch (readReaderAction()) {
                 case "1":
+                    borrowBook(borrowView.readBookId());
+                    break;
+                case "2":
+                    displayReaderBorrowRequests();
+                    break;
+                case "3":
                     requestRenewal();
+                    break;
+                case "4":
+                    displayReaderRenewalRequests();
+                    break;
+                case "5":
+                    displayReaderBorrowSlipDetails();
                     break;
                 case "0":
                     return;
@@ -78,9 +90,85 @@ public class BorrowController {
         }
     }
 
+    private String readReaderAction() {
+        return readMenuAction(
+                "\n=== CHỨC NĂNG ĐỘC GIẢ ===",
+                new String[] {
+                    "1. Tạo yêu cầu mượn",
+                    "2. Xem danh sách yêu cầu mượn",
+                    "3. Tạo yêu cầu gia hạn",
+                    "4. Xem danh sách yêu cầu gia hạn",
+                    "5. Xem chi tiết phiếu mượn",
+                    "0. Thoát"
+                },
+                5);
+    }
+
+    private String readLibrarianAction() {
+        return readMenuAction(
+                "\n=== QUẢN LÝ MƯỢN SÁCH ===",
+                new String[] {
+                    "1. Xem danh sách yêu cầu mượn",
+                    "2. Xác nhận độc giả đã nhận sách",
+                    "3. Xem danh sách yêu cầu gia hạn",
+                    "0. Thoát"
+                },
+                3);
+    }
+
+    private String readMenuAction(String heading, String[] options, int maximumAction) {
+        while (true) {
+            System.out.println(heading);
+            for (String option : options) {
+                System.out.println(option);
+            }
+            System.out.print("Chọn chức năng: ");
+            String action = borrowView.readInput();
+            if ("0".equals(action)
+                    || action.matches("[1-" + maximumAction + "]")) {
+                return action;
+            }
+            System.out.println("Lựa chọn không hợp lệ. Vui lòng chọn lại.");
+        }
+    }
+
+    private void displayReaderRenewalRequests() {
+        try {
+            List<RenewalRequest> requests =
+                    borrowingService.getCurrentReaderRenewalRequests();
+            borrowView.displayReaderRenewalRequests(requests);
+        } catch (IllegalArgumentException | IllegalStateException exception) {
+            borrowView.displayOperationFailure(
+                    "Không thể tải danh sách yêu cầu gia hạn", exception);
+        }
+    }
+
+    private void displayReaderBorrowRequests() {
+        try {
+            List<BorrowSlip> requests = borrowingService.getCurrentReaderBorrowRequests();
+            borrowView.displayReaderBorrowRequests(requests);
+        } catch (IllegalArgumentException | IllegalStateException exception) {
+            borrowView.displayOperationFailure(
+                    "Không thể tải danh sách yêu cầu mượn", exception);
+        }
+    }
+
+    private void displayReaderBorrowSlipDetails() {
+        try {
+            List<BorrowSlip> slips = borrowingService.getCurrentReaderBorrowRequests();
+            BorrowSlip selectedSlip = borrowView.selectReaderBorrowSlip(slips);
+            if (selectedSlip != null) {
+                borrowView.displayBorrowSlipDetails(selectedSlip);
+            }
+        } catch (IllegalArgumentException | IllegalStateException exception) {
+            borrowView.displayOperationFailure(
+                    "Không thể tải chi tiết phiếu mượn", exception);
+        }
+    }
+
     private void runLibrarianMenu() {
         while (true) {
-            switch (borrowView.readLibrarianAction()) {
+            switch (readLibrarianAction()) {
                 case "1":
                     reviewBorrowRequest();
                     break;
@@ -187,5 +275,9 @@ public class BorrowController {
             borrowView.displayOperationFailure(
                     "Không thể xử lý yêu cầu gia hạn", exception);
         }
+    }
+
+    public static void main(String[] args) {
+        new MenuController().run();
     }
 }

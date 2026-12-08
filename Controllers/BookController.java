@@ -4,8 +4,10 @@ import Models.Book;
 import Services.AuthService;
 import Services.BookService;
 import Services.BorrowingService;
-import Views.BookCrudView;
+import Views.BookCreateView;
 import Views.BookDetailView;
+import Views.BookDeleteView;
+import Views.BookUpdateView;
 import Views.BookView;
 import Views.BorrowView;
 
@@ -17,7 +19,9 @@ public class BookController {
     private final AuthService authService;
     private final BookService bookService;
     private final BookView bookView;
-    private final BookCrudView bookCrudView;
+    private final BookCreateView bookCreateView;
+    private final BookUpdateView bookUpdateView;
+    private final BookDeleteView bookDeleteView;
     private final BookDetailView bookDetailView;
     private final BorrowController borrowController;
     private final Scanner input;
@@ -32,7 +36,9 @@ public class BookController {
         this.input = Objects.requireNonNull(input, "Input không được null");
         this.bookView = new BookView(
                 this.authService, bookService, null, null, null, null, null, 0);
-        this.bookCrudView = new BookCrudView(this.input);
+        this.bookCreateView = new BookCreateView(this.input);
+        this.bookUpdateView = new BookUpdateView(this.input);
+        this.bookDeleteView = new BookDeleteView(this.input);
         this.bookDetailView = new BookDetailView(this.authService, bookService);
         this.borrowController = new BorrowController(
                 this.authService,
@@ -46,7 +52,6 @@ public class BookController {
             System.out.println("\n=== TRA CỨU TỰA SÁCH ===");
             System.out.println("1. Xem danh sách tựa sách");
             System.out.println("2. Xem chi tiết tựa sách theo mã");
-            System.out.println("3. Quản lý mượn/gia hạn");
             System.out.println("0. Quay lại");
             System.out.print("Chọn chức năng: ");
 
@@ -55,20 +60,7 @@ public class BookController {
                     displayBookListMenu();
                     break;
                 case "2":
-                    System.out.print("Nhập mã tựa sách: ");
-                    while (true) {
-                        String bookId = input.nextLine().trim();
-                        if (bookId.isEmpty()) {
-                            System.out.print("Mã tựa sách không được để trống. Vui lòng nhập lại: ");
-                        } 
-                        else {
-                            openBookDetailsById(bookId);
-                            break;
-                        }
-                    }
-                    break;
-                case "3":
-                    borrowController.run();
+                    openBookDetailsById(readBookIdForDetails());
                     break;
                 case "0":
                     running = false;
@@ -82,21 +74,56 @@ public class BookController {
 
     public void displayBookList() {
         authService.requireLoggedIn();
-        bookView.displayBookAll();
+        try {
+            if (isCurrentRole("Reader")) {
+                Models.Reader reader = authService.getCurrentReader()
+                        .orElseThrow(() -> new IllegalStateException(
+                                "Không tìm thấy hồ sơ độc giả hiện tại"));
+                bookView.displayBooks(
+                        bookService.findBorrowableBooks(reader.getDob()),
+                        reader.getDob() == null);
+                return;
+            }
+            bookView.displayBooks(bookService.findAll(), false);
+        } catch (IllegalStateException exception) {
+            System.out.println("Không thể tải danh sách tựa sách: " + exception.getMessage());
+        }
     }
 
     private void displayBookListMenu() {
-        while (true) {
+        if (!isCurrentRole("Librarian")) {
             displayBookList();
-            if (!isCurrentRole("Librarian")) {
-                return;
-            }
+            return;
+        }
 
-            switch (bookCrudView.readListAction()) {
+        while (true) {
+            System.out.println("\n=== QUẢN LÝ DANH SÁCH TỰA SÁCH ===");
+            System.out.println("1. In tất cả sách");
+            System.out.println("2. In sách active");
+            System.out.println("3. In sách inactive");
+            System.out.println("4. Thêm tựa sách");
+            System.out.println("5. Xem chi tiết tựa sách theo mã");
+            System.out.println("6. Xóa tựa sách theo mã");
+            System.out.println("0. Quay lại");
+            System.out.print("Chọn chức năng: ");
+
+            switch (input.nextLine().trim()) {
                 case "1":
-                    createBook();
+                    displayBookListByStatus(null);
                     break;
                 case "2":
+                    displayBookListByStatus("active");
+                    break;
+                case "3":
+                    displayBookListByStatus("inactive");
+                    break;
+                case "4":
+                    createBook();
+                    break;
+                case "5":
+                    openBookDetailsById(readBookIdForDetails());
+                    break;
+                case "6":
                     deleteBook();
                     break;
                 case "0":
@@ -105,6 +132,27 @@ public class BookController {
                     System.out.println("Lựa chọn không hợp lệ. Vui lòng chọn lại.");
                     break;
             }
+        }
+    }
+
+    private void displayBookListByStatus(String status) {
+        try {
+            bookView.displayBooks(
+                    status == null ? bookService.findAll() : bookService.findByStatus(status),
+                    false);
+        } catch (IllegalStateException exception) {
+            System.out.println("Không thể tải danh sách tựa sách: " + exception.getMessage());
+        }
+    }
+
+    private String readBookIdForDetails() {
+        while (true) {
+            System.out.print("Nhập mã tựa sách: ");
+            String bookId = input.nextLine().trim();
+            if (!bookId.isEmpty()) {
+                return bookId;
+            }
+            System.out.print("Mã tựa sách không được để trống. Vui lòng nhập lại: ");
         }
     }
 
@@ -121,7 +169,7 @@ public class BookController {
         }
 
         if (isCurrentRole("Librarian")) {
-            if (bookCrudView.confirmEdit()) {
+            if (confirmUpdate()) {
                 updateBook(book.get());
             }
         } else if (isCurrentRole("Reader")) {
@@ -148,34 +196,56 @@ public class BookController {
 
     private void createBook() {
         authService.requireLibrarian();
-        Book book = bookCrudView.readNewBook();
+        Book book = bookCreateView.readNewBook();
         try {
             bookService.createTitle(book);
-            bookCrudView.displaySuccess("Đã thêm tựa sách.");
+            bookCreateView.displaySuccess(
+                    "Đã thêm tựa sách với mã: " + book.getBookId());
         } catch (IllegalArgumentException | IllegalStateException exception) {
-            bookCrudView.displayFailure("Không thể thêm tựa sách", exception);
+            bookCreateView.displayFailure("Không thể thêm tựa sách", exception);
         }
     }
 
     private void deleteBook() {
         authService.requireLibrarian();
-        String bookId = bookCrudView.readBookIdForDelete();
+        String bookId = bookDeleteView.readBookId();
         try {
             bookService.deleteById(bookId);
-            bookCrudView.displaySuccess("Đã xóa tựa sách: " + bookId);
+            bookDeleteView.displaySuccess("Đã xóa tựa sách: " + bookId);
         } catch (IllegalArgumentException | IllegalStateException exception) {
-            bookCrudView.displayFailure("Không thể xóa tựa sách", exception);
+            bookDeleteView.displayFailure("Không thể xóa tựa sách", exception);
         }
     }
 
     private void updateBook(Book currentBook) {
         authService.requireLibrarian();
-        Book updatedBook = bookCrudView.readUpdatedBook(currentBook);
+        Book updatedBook =
+                bookUpdateView.readUpdatedBook(currentBook, currentBook.getBorrowedCopies() > 0);
+        if (updatedBook == null) {
+            return;
+        }
         try {
             bookService.update(updatedBook);
-            bookCrudView.displaySuccess("Đã cập nhật tựa sách: " + updatedBook.getBookId());
+            bookUpdateView.displaySuccess("Đã cập nhật tựa sách: " + updatedBook.getBookId());
         } catch (IllegalArgumentException | IllegalStateException exception) {
-            bookCrudView.displayFailure("Không thể sửa tựa sách", exception);
+            bookUpdateView.displayFailure("Không thể sửa tựa sách", exception);
+        }
+    }
+
+    private boolean confirmUpdate() {
+        while (true) {
+            System.out.println("\n1. Sửa tựa sách này");
+            System.out.println("0. Quay lại");
+            System.out.print("Chọn chức năng: ");
+            switch (input.nextLine().trim()) {
+                case "1":
+                    return true;
+                case "0":
+                    return false;
+                default:
+                    System.out.println("Lựa chọn không hợp lệ. Vui lòng chọn lại.");
+                    break;
+            }
         }
     }
 
@@ -186,9 +256,6 @@ public class BookController {
     }
 
     public static void main(String[] args) {
-        BookController bookController = new BookController();
-        AccountController accountController = new AccountController(bookController.authService, bookController.input);
-        accountController.run();
-        bookController.run();
+        new MenuController().run();
     }
 }

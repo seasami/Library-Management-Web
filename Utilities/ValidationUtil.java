@@ -90,7 +90,7 @@ public final class ValidationUtil {
     }
 
     public static String displayDate(LocalDate date) {
-        return date == null ? "Chưa cập nhật" : date.toString();
+        return DateUtil.format(date);
     }
 
     public static String displayCategory(String value) {

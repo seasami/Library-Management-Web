@@ -9,44 +9,57 @@ import java.util.List;
 
 public class BookView {
     private static final String[] BOOK_TABLE_HEADERS = {
-        "Mã sách", "Tiêu đề", "Tác giả", "Thể loại chính",
-        "Thể loại phụ", "Trạng thái", "Bản sao có sẵn"
+        "Mã sách", "Tiêu đề", "Tác giả", "Thể loại chính", "Thể loại phụ",
+        "Nhà xuất bản", "Giới hạn tuổi", "Trạng thái", "Bản sao có sẵn",
+        "Tổng bản sao", "Số người mượn"
     };
+    private final AuthService authService;
     private final BookService bookService;
 
     public BookView(AuthService authService, BookService bookService, String bookTitle,
             String bookAuthor, String bookCategory, String bookSecondaryCategory,
             String status, int availableCopies) {
+        this.authService = authService;
         this.bookService = bookService;
     }
 
     public void displayBookAll() {
-        // authService.requireLoggedIn();
+        authService.requireLoggedIn();
 
         try {
-            List<Book> books = bookService.findAll();
-            if (books.isEmpty()) {
-                System.out.println("Thư viện sách hiện đang trống.");
-                return;
-            }
+            displayBooks(bookService.findAll(), false);
+        } catch (IllegalStateException exception) {
+            System.out.println("Không thể tải thư viện sách. " + exception.getMessage());
+        }
+    }
 
+    public void displayBooks(List<Book> books, boolean readerHasNoDob) {
+        if (books.isEmpty()) {
+            System.out.println("Không có tựa sách phù hợp.");
+        } else {
             System.out.println("\n=== DANH SÁCH CÁC TỰA SÁCH ===");
             String[][] rows = new String[books.size()][BOOK_TABLE_HEADERS.length];
-            int rowIndex = 0;
-            for (Book book : books) {
-                rows[rowIndex++] = new String[] {
+            for (int index = 0; index < books.size(); index++) {
+                Book book = books.get(index);
+                rows[index] = new String[] {
                     ValidationUtil.displayString(book.getBookId()),
                     ValidationUtil.displayString(book.getTitle()),
                     ValidationUtil.displayString(book.getAuthorNames()),
                     ValidationUtil.displayCategory(book.getCategoryName()),
                     ValidationUtil.displayCategory(book.getSecondaryCategoryName()),
+                    ValidationUtil.displayString(book.getPublisherName()),
+                    ValidationUtil.isAgeRestrict(book.getMinReaderAge()),
                     ValidationUtil.displayString(book.getStatus()),
-                    ValidationUtil.displayInt(book.getAvailableCopies())
+                    ValidationUtil.displayInt(book.getAvailableCopies()),
+                    ValidationUtil.displayInt(book.getTotalCopies()),
+                    ValidationUtil.displayInt(book.getBorrowerCount())
                 };
             }
             displayBookTable(rows);
-        } catch (IllegalStateException exception) {
-            System.out.println("Không thể tải thư viện sách. " + exception.getMessage());
+        }
+        if (readerHasNoDob) {
+            System.out.println(
+                    "Cập nhật ngày sinh để có thể mượn được nhiều tựa sách hơn.");
         }
     }
 
@@ -83,10 +96,10 @@ public class BookView {
         System.out.println("+");
     }
 
-    public static void main(String[] args) {
-        AuthService authService = new AuthService();
-        BookService bookService = new BookService();
-        BookView bookView = new BookView(authService, bookService, null, null, null, null, null, 0);
-        bookView.displayBookAll();
-    }
+    // public static void main(String[] args) {
+    //     AuthService authService = new AuthService();
+    //     BookService bookService = new BookService();
+    //     BookView bookView = new BookView(authService, bookService, null, null, null, null, null, 0);
+    //     bookView.displayBookAll();
+    // }
 }

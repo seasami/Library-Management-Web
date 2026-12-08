@@ -9,6 +9,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 import Models.ReaderSubscription;
 
@@ -55,6 +56,29 @@ public class SubscriptionRepository {
             statement.setTimestamp(3, timestamp);
             try (ResultSet resultSet = statement.executeQuery()) {
                 return resultSet.next();
+            }
+        }
+    }
+
+    public Optional<String> findActivePlanName(String readerId, LocalDateTime at)
+            throws SQLException {
+        Objects.requireNonNull(readerId, "readerId không được null");
+        Objects.requireNonNull(at, "at không được null");
+        String sql = "SELECT p.plan_name FROM reader_subscription rs "
+                + "JOIN subscription_plan p ON p.plan_id = rs.plan_id "
+                + "WHERE rs.reader_id = ? AND rs.subscription_status = 'active' "
+                + "AND rs.started_at <= ? AND rs.expires_at > ? "
+                + "ORDER BY rs.expires_at DESC LIMIT 1";
+        Timestamp timestamp = Timestamp.valueOf(at);
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, readerId);
+            statement.setTimestamp(2, timestamp);
+            statement.setTimestamp(3, timestamp);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                return resultSet.next()
+                        ? Optional.of(resultSet.getString("plan_name"))
+                        : Optional.empty();
             }
         }
     }

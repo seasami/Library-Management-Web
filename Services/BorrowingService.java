@@ -146,7 +146,7 @@ public class BorrowingService {
                 .orElseThrow(() -> new IllegalStateException(
                         "Không tìm thấy ID thủ thư từ người dùng hiện tại"));
         ValidationUtil.requireText(slipId, "slipId", 30);
-        ValidationUtil.optionalText(note, "note", 500);
+        ValidationUtil.requireText(note, "note", 500);
         try {
             requireSlipStatus(findSlip(slipId), "pending");
             if (borrowRepository.rejectRequest(slipId, reviewerId, note) == 0) {
@@ -183,6 +183,19 @@ public class BorrowingService {
 
     public List<BorrowSlip> getApprovedBorrowRequests() {
         return findBorrowSlipsByStatus("approved");
+    }
+
+    public List<BorrowSlip> getCurrentReaderBorrowRequests() {
+        authService.requireReader();
+        String readerId = authService.getCurrentUserId()
+                .orElseThrow(() -> new IllegalStateException(
+                        "Không tìm thấy ID độc giả từ người dùng hiện tại"));
+        try {
+            return borrowRepository.findByReaderId(readerId);
+        } catch (SQLException exception) {
+            throw new IllegalStateException(
+                    "Không thể tải danh sách yêu cầu mượn của độc giả", exception);
+        }
     }
 
     public List<BorrowDetail> getCurrentReaderActiveBorrows() {
@@ -264,6 +277,19 @@ public class BorrowingService {
         } catch (SQLException exception) {
             throw new IllegalStateException(
                     "Không thể tải danh sách yêu cầu gia hạn đang chờ xử lý", exception);
+        }
+    }
+
+    public List<RenewalRequest> getCurrentReaderRenewalRequests() {
+        authService.requireReader();
+        String readerId = authService.getCurrentUserId()
+                .orElseThrow(() -> new IllegalStateException(
+                        "Không tìm thấy ID độc giả từ người dùng hiện tại"));
+        try {
+            return borrowRepository.findRenewalRequestsByReaderId(readerId);
+        } catch (SQLException exception) {
+            throw new IllegalStateException(
+                    "Không thể tải danh sách yêu cầu gia hạn của độc giả", exception);
         }
     }
 

@@ -107,6 +107,12 @@ public class UserService {
                 throw new IllegalArgumentException(
                         "Không tìm thấy người dùng với ID: " + user.getUserId());
             }
+            if (repository.existsByUsername(user.getUsername(), user.getUserId())) {
+                throw new IllegalArgumentException("Username đã được sử dụng");
+            }
+            if (repository.existsByEmail(user.getEmail(), user.getUserId())) {
+                throw new IllegalArgumentException("Email đã được sử dụng");
+            }
             int affected = repository.update(user);
             if (affected == 0) {
                 throw new IllegalStateException("Không có dữ liệu người dùng nào được cập nhật");

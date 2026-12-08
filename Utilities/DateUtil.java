@@ -3,10 +3,16 @@ package Utilities;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.Period;
+import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.Objects;
 
 public class DateUtil {
+    private static final DateTimeFormatter DATE_FORMAT =
+            DateTimeFormatter.ofPattern("dd/MM/yyyy");
+    private static final DateTimeFormatter DATE_TIME_FORMAT =
+            DateTimeFormatter.ofPattern("HH:mm dd/MM/yyyy");
+
     private DateUtil() {
     }
 
@@ -16,6 +22,14 @@ public class DateUtil {
 
     public static LocalDateTime now() {
         return LocalDateTime.now();
+    }
+
+    public static String format(LocalDate date) {
+        return date == null ? "Chưa cập nhật" : DATE_FORMAT.format(date);
+    }
+
+    public static String format(LocalDateTime dateTime) {
+        return dateTime == null ? "Chưa cập nhật" : DATE_TIME_FORMAT.format(dateTime);
     }
 
     public static LocalDate addDays(LocalDate date, long days) {

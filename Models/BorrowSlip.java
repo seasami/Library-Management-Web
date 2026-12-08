@@ -7,6 +7,9 @@ public class BorrowSlip {
     private String readerId;
     private String reviewBy;
     private LocalDateTime borrowedAt;
+    private LocalDateTime dueAt;
+    private LocalDateTime returnedAt;
+    private String bookTitle;
     private String slipStatus;
     private String note;
 
@@ -53,6 +56,30 @@ public class BorrowSlip {
 
     public void setBorrowedAt(LocalDateTime borrowedAt) {
         this.borrowedAt = borrowedAt;
+    }
+
+    public LocalDateTime getDueAt() {
+        return dueAt;
+    }
+
+    public void setDueAt(LocalDateTime dueAt) {
+        this.dueAt = dueAt;
+    }
+
+    public LocalDateTime getReturnedAt() {
+        return returnedAt;
+    }
+
+    public void setReturnedAt(LocalDateTime returnedAt) {
+        this.returnedAt = returnedAt;
+    }
+
+    public String getBookTitle() {
+        return bookTitle;
+    }
+
+    public void setBookTitle(String bookTitle) {
+        this.bookTitle = bookTitle;
     }
 
     public String getSlipStatus() {

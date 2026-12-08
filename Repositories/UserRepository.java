@@ -132,11 +132,35 @@ public class UserRepository {
         return existsByColumn("email", email);
     }
 
+    public boolean existsByUsername(String username, String excludedUserId)
+            throws SQLException {
+        return existsByColumn("username", username, excludedUserId);
+    }
+
+    public boolean existsByEmail(String email, String excludedUserId)
+            throws SQLException {
+        return existsByColumn("email", email, excludedUserId);
+    }
+
     private boolean existsByColumn(String column, String value) throws SQLException {
         String sql = "SELECT 1 FROM `user` WHERE " + column + " = ? LIMIT 1";
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setString(1, value);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                return resultSet.next();
+            }
+        }
+    }
+
+    private boolean existsByColumn(String column, String value, String excludedUserId)
+            throws SQLException {
+        String sql = "SELECT 1 FROM `user` WHERE " + column + " = ? "
+                + "AND user_id <> ? LIMIT 1";
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, value);
+            statement.setString(2, excludedUserId);
             try (ResultSet resultSet = statement.executeQuery()) {
                 return resultSet.next();
             }
@@ -256,6 +280,65 @@ public class UserRepository {
         }
     }
 
+    public int updateLibrarianProfile(Librarian librarian) throws SQLException {
+        String updateProfileSql =
+                "UPDATE librarian SET warehouse_code = ?, work_shift = ? WHERE user_id = ?";
+        try (Connection connection = DatabaseConnection.getConnection()) {
+            connection.setAutoCommit(false);
+            try {
+                int affected = updateUserProfile(connection, librarian);
+                try (PreparedStatement statement = connection.prepareStatement(updateProfileSql)) {
+                    statement.setString(1, librarian.getWarehouseCode());
+                    statement.setString(2, librarian.getWorkShift());
+                    statement.setString(3, librarian.getUserId());
+                    affected += statement.executeUpdate();
+                }
+                connection.commit();
+                return affected;
+            } catch (SQLException exception) {
+                rollback(connection, exception);
+                throw exception;
+            }
+        }
+    }
+
+    public int updateManagerProfile(Manager manager) throws SQLException {
+        String updateProfileSql = "UPDATE manager SET employee_code = ?, office_location = ?, "
+                + "appointed_at = ? WHERE user_id = ?";
+        try (Connection connection = DatabaseConnection.getConnection()) {
+            connection.setAutoCommit(false);
+            try {
+                int affected = updateUserProfile(connection, manager);
+                try (PreparedStatement statement = connection.prepareStatement(updateProfileSql)) {
+                    statement.setString(1, manager.getEmployeeCode());
+                    statement.setString(2, manager.getOfficeLocation());
+                    if (manager.getAppointedAt() == null) {
+                        statement.setNull(3, java.sql.Types.DATE);
+                    } else {
+                        statement.setDate(3, Date.valueOf(manager.getAppointedAt()));
+                    }
+                    statement.setString(4, manager.getUserId());
+                    affected += statement.executeUpdate();
+                }
+                connection.commit();
+                return affected;
+            } catch (SQLException exception) {
+                rollback(connection, exception);
+                throw exception;
+            }
+        }
+    }
+
+    private static int updateUserProfile(Connection connection, User user)
+            throws SQLException {
+        String sql = "UPDATE `user` SET role_id = ?, username = ?, email = ?, "
+                + "full_name = ?, phone = ?, status = ? WHERE user_id = ?";
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            bindUserUpdate(statement, user);
+            return statement.executeUpdate();
+        }
+    }
+
     public int updatePasswordHash(
             String userId, String currentPasswordHash, String newPasswordHash)
             throws SQLException {
@@ -348,4 +431,11 @@ public class UserRepository {
                 resultSet.getString("status"));
     }
 
+    private static void rollback(Connection connection, SQLException exception) {
+        try {
+            connection.rollback();
+        } catch (SQLException rollbackException) {
+            exception.addSuppressed(rollbackException);
+        }
+    }
 }

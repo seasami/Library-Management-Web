@@ -17,8 +17,7 @@ import Models.RenewalRequest;
 
 public class BorrowRepository {
     public List<BorrowSlip> all() throws SQLException {
-        String sql = "SELECT slip_id, reader_id, review_by, borrowed_at, slip_status, note "
-                + "FROM borrow_slip ORDER BY slip_id";
+        String sql = borrowSlipSelect() + "ORDER BY s.slip_id";
         List<BorrowSlip> borrowSlips = new ArrayList<>();
 
         try (Connection connection = DatabaseConnection.getConnection();
@@ -32,8 +31,7 @@ public class BorrowRepository {
     }
 
     public List<BorrowSlip> findBySlipStatus(String slipStatus) throws SQLException {
-        String sql = "SELECT slip_id, reader_id, review_by, borrowed_at, slip_status, note "
-                + "FROM borrow_slip WHERE slip_status = ? ORDER BY slip_id";
+        String sql = borrowSlipSelect() + "WHERE s.slip_status = ? ORDER BY s.slip_id";
         List<BorrowSlip> borrowSlips = new ArrayList<>();
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
@@ -47,15 +45,46 @@ public class BorrowRepository {
         return borrowSlips;
     }
 
+    public List<BorrowSlip> findByReaderId(String readerId) throws SQLException {
+        String sql = borrowSlipSelect() + "WHERE s.reader_id = ? "
+                + "ORDER BY s.borrowed_at DESC, s.slip_id DESC";
+        List<BorrowSlip> borrowSlips = new ArrayList<>();
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, readerId);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                while (resultSet.next()) {
+                    borrowSlips.add(readBorrowSlip(resultSet));
+                }
+            }
+        }
+        return borrowSlips;
+    }
+
     private static BorrowSlip readBorrowSlip(ResultSet resultSet) throws SQLException {
         Timestamp borrowedAt = resultSet.getTimestamp("borrowed_at");
-        return new BorrowSlip(
+        Timestamp dueAt = resultSet.getTimestamp("due_at");
+        Timestamp returnedAt = resultSet.getTimestamp("returned_at");
+        BorrowSlip slip = new BorrowSlip(
                 resultSet.getString("slip_id"),
                 resultSet.getString("reader_id"),
                 resultSet.getString("review_by"),
                 borrowedAt == null ? null : borrowedAt.toLocalDateTime(),
                 resultSet.getString("slip_status"),
                 resultSet.getString("note"));
+        slip.setDueAt(dueAt == null ? null : dueAt.toLocalDateTime());
+        slip.setReturnedAt(returnedAt == null ? null : returnedAt.toLocalDateTime());
+        slip.setBookTitle(resultSet.getString("book_title"));
+        return slip;
+    }
+
+    private static String borrowSlipSelect() {
+        return "SELECT s.slip_id, s.reader_id, s.review_by, s.borrowed_at, "
+                + "s.slip_status, s.note, b.title AS book_title, d.due_at, d.returned_at "
+                + "FROM borrow_slip s "
+                + "LEFT JOIN borrow_detail d ON d.slip_id = s.slip_id "
+                + "LEFT JOIN book_copy bc ON bc.copy_id = d.copy_id "
+                + "LEFT JOIN book b ON b.book_id = bc.book_id ";
     }
 
     public OptionalInt findMinimumAgeForCopy(String copyId) throws SQLException {
@@ -233,8 +262,7 @@ public class BorrowRepository {
     }
 
     public java.util.Optional<BorrowSlip> findSlipById(String slipId) throws SQLException {
-        String sql = "SELECT slip_id, reader_id, review_by, borrowed_at, slip_status, note "
-                + "FROM borrow_slip WHERE slip_id = ?";
+        String sql = borrowSlipSelect() + "WHERE s.slip_id = ?";
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setString(1, slipId);
@@ -242,14 +270,7 @@ public class BorrowRepository {
                 if (!resultSet.next()) {
                     return java.util.Optional.empty();
                 }
-                Timestamp borrowedAt = resultSet.getTimestamp("borrowed_at");
-                return java.util.Optional.of(new BorrowSlip(
-                        resultSet.getString("slip_id"),
-                        resultSet.getString("reader_id"),
-                        resultSet.getString("review_by"),
-                        borrowedAt == null ? null : borrowedAt.toLocalDateTime(),
-                        resultSet.getString("slip_status"),
-                        resultSet.getString("note")));
+                return java.util.Optional.of(readBorrowSlip(resultSet));
             }
         }
     }
@@ -297,6 +318,23 @@ public class BorrowRepository {
                 requests.add(readRenewalRequest(resultSet));
             }
             return requests;
+        }
+    }
+
+    public List<RenewalRequest> findRenewalRequestsByReaderId(String readerId)
+            throws SQLException {
+        String sql = renewalRequestSelect()
+                + "WHERE r.reader_id = ? ORDER BY r.requested_at DESC, r.request_id DESC";
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, readerId);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                List<RenewalRequest> requests = new ArrayList<>();
+                while (resultSet.next()) {
+                    requests.add(readRenewalRequest(resultSet));
+                }
+                return requests;
+            }
         }
     }
 

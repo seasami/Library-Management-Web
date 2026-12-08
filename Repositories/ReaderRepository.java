@@ -161,6 +161,11 @@ public class ReaderRepository {
         return subscriptionRepository.hasActiveSubscription(readerId, at);
     }
 
+    public Optional<String> findActiveSubscriptionPlanName(String readerId, LocalDateTime at)
+            throws SQLException {
+        return subscriptionRepository.findActivePlanName(readerId, at);
+    }
+
     private static Reader mapReader(ResultSet resultSet) throws SQLException {
         Date dateOfBirth = resultSet.getDate("date_of_birth");
         Timestamp createdAt = resultSet.getTimestamp("created_at");

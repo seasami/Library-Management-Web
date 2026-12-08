@@ -2,6 +2,7 @@ package Services;
 
 import Repositories.ReaderRepository;
 import Repositories.UserRepository;
+import Utilities.DateUtil;
 import Utilities.PasswordUtil;
 import Utilities.ValidationUtil;
 
@@ -160,6 +161,66 @@ public class AuthService {
             return Optional.empty();
         }
         return readerService.findById(userId.get());
+    }
+
+    public synchronized Optional<String> getCurrentSubscriptionPlanName() {
+        Optional<String> userId = getCurrentUserId();
+        if (userId.isEmpty()) {
+            return Optional.empty();
+        }
+        return readerService.findActiveSubscriptionPlanName(userId.get(), DateUtil.now());
+    }
+
+    public synchronized void updateCurrentUserProfile(User updatedProfile) {
+        Objects.requireNonNull(updatedProfile, "Hồ sơ không được null");
+        User current = getCurrentUser().orElseThrow(() -> new IllegalStateException(
+                "Cần đăng nhập để cập nhật hồ sơ"));
+        if (!current.getUserId().equals(updatedProfile.getUserId())
+                || !current.getRoleId().equals(updatedProfile.getRoleId())
+                || !current.getStatus().equals(updatedProfile.getStatus())) {
+            throw new IllegalArgumentException(
+                    "Không thể thay đổi ID, vai trò hoặc trạng thái tài khoản trong hồ sơ");
+        }
+        UserService.validateUserFields(updatedProfile);
+        UserService.validateUserStatus(updatedProfile.getStatus());
+
+        try {
+            if (!(updatedProfile instanceof Reader)) {
+                if (userRepository.existsByUsername(
+                        updatedProfile.getUsername(), updatedProfile.getUserId())) {
+                    throw new IllegalArgumentException("Username đã được sử dụng");
+                }
+                if (userRepository.existsByEmail(
+                        updatedProfile.getEmail(), updatedProfile.getUserId())) {
+                    throw new IllegalArgumentException("Email đã được sử dụng");
+                }
+            }
+
+            if (updatedProfile instanceof Reader) {
+                readerService.update((Reader) updatedProfile);
+            } else if (updatedProfile instanceof Librarian) {
+                Librarian librarian = (Librarian) updatedProfile;
+                ValidationUtil.optionalText(librarian.getWarehouseCode(), "warehouseCode", 30);
+                ValidationUtil.optionalText(librarian.getWorkShift(), "workShift", 30);
+                if (userRepository.updateLibrarianProfile(librarian) == 0) {
+                    throw new IllegalStateException("Không có dữ liệu hồ sơ nào được cập nhật");
+                }
+            } else if (updatedProfile instanceof Manager) {
+                Manager manager = (Manager) updatedProfile;
+                ValidationUtil.optionalText(manager.getEmployeeCode(), "employeeCode", 30);
+                ValidationUtil.optionalText(manager.getOfficeLocation(), "officeLocation", 100);
+                if (userRepository.updateManagerProfile(manager) == 0) {
+                    throw new IllegalStateException("Không có dữ liệu hồ sơ nào được cập nhật");
+                }
+            } else {
+                throw new IllegalArgumentException("Loại hồ sơ không được hỗ trợ");
+            }
+            currentUser = userRepository.findById(current.getUserId())
+                    .orElseThrow(() -> new IllegalStateException(
+                            "Không tìm thấy tài khoản sau khi cập nhật hồ sơ"));
+        } catch (SQLException exception) {
+            throw new IllegalStateException("Không thể cập nhật hồ sơ", exception);
+        }
     }
 
     public synchronized Optional<Librarian> getCurrentLibrarian() {

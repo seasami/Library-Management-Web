@@ -13,16 +13,7 @@ import Models.Book;
 
 public class BookRepository {
     public List<Book> all() throws SQLException {
-        String sql = "SELECT b.book_id, b.title, b.category_id, b.secondary_category_id, "
-                + "b.publisher_id, b.publication_year, b.min_reader_age, b.status, b.description, "
-                + "b.created_at, b.updated_at, b.available_copies, "
-                + "(SELECT GROUP_CONCAT(DISTINCT a.author_name ORDER BY a.author_name SEPARATOR ', ') "
-                + "FROM book_author ba JOIN author a ON a.author_id = ba.author_id "
-                + "WHERE ba.book_id = b.book_id) AS author_names, "
-                + "(SELECT c.category_name FROM category c WHERE c.category_id = b.category_id) AS category_name, "
-                + "(SELECT sc.category_name FROM category sc WHERE sc.category_id = b.secondary_category_id) AS secondary_category_name, "
-                + "(SELECT p.publisher_name FROM publisher p WHERE p.publisher_id = b.publisher_id) AS publisher_name "
-                + "FROM book b ORDER BY b.book_id";
+        String sql = bookSelect() + "FROM book b ORDER BY b.book_id";
         List<Book> books = new ArrayList<>();
 
         try (Connection connection = DatabaseConnection.getConnection();
@@ -36,16 +27,7 @@ public class BookRepository {
     }
 
     public Optional<Book> findByTitle(String title) throws SQLException {
-        String sql = "SELECT b.book_id, b.title, b.category_id, b.secondary_category_id, "
-                + "b.publisher_id, b.publication_year, b.min_reader_age, b.status, b.description, "
-                + "b.created_at, b.updated_at, b.available_copies, "
-                + "(SELECT GROUP_CONCAT(DISTINCT a.author_name ORDER BY a.author_name SEPARATOR ', ') "
-                + "FROM book_author ba JOIN author a ON a.author_id = ba.author_id "
-                + "WHERE ba.book_id = b.book_id) AS author_names, "
-                + "(SELECT c.category_name FROM category c WHERE c.category_id = b.category_id) AS category_name, "
-                + "(SELECT sc.category_name FROM category sc WHERE sc.category_id = b.secondary_category_id) AS secondary_category_name, "
-                + "(SELECT p.publisher_name FROM publisher p WHERE p.publisher_id = b.publisher_id) AS publisher_name "
-                + "FROM book b WHERE b.title = ?";
+        String sql = bookSelect() + "FROM book b WHERE b.title = ?";
 
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
@@ -59,16 +41,7 @@ public class BookRepository {
     }
 
     public Optional<Book> findById(String bookId) throws SQLException {
-        String sql = "SELECT b.book_id, b.title, b.category_id, b.secondary_category_id, "
-                + "b.publisher_id, b.publication_year, b.min_reader_age, b.status, b.description, "
-                + "b.created_at, b.updated_at, b.available_copies, "
-                + "(SELECT GROUP_CONCAT(DISTINCT a.author_name ORDER BY a.author_name SEPARATOR ', ') "
-                + "FROM book_author ba JOIN author a ON a.author_id = ba.author_id "
-                + "WHERE ba.book_id = b.book_id) AS author_names, "
-                + "(SELECT c.category_name FROM category c WHERE c.category_id = b.category_id) AS category_name, "
-                + "(SELECT sc.category_name FROM category sc WHERE sc.category_id = b.secondary_category_id) AS secondary_category_name, "
-                + "(SELECT p.publisher_name FROM publisher p WHERE p.publisher_id = b.publisher_id) AS publisher_name "
-                + "FROM book b WHERE b.book_id = ?";
+        String sql = bookSelect() + "FROM book b WHERE b.book_id = ?";
 
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
@@ -94,6 +67,20 @@ public class BookRepository {
             setGeneratedTimestamps(connection, book);
             return book.getBookId();
         }
+    }
+
+    public int getNextBookIdSequence() throws SQLException {
+        String sql = "SELECT book_id FROM book WHERE book_id REGEXP '^B[0-9]+$'";
+        int maxSequence = 0;
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql);
+             ResultSet resultSet = statement.executeQuery()) {
+            while (resultSet.next()) {
+                String bookId = resultSet.getString("book_id");
+                maxSequence = Math.max(maxSequence, Integer.parseInt(bookId.substring(1)));
+            }
+        }
+        return maxSequence + 1;
     }
 
     public int update(Book book) throws SQLException {
@@ -181,15 +168,38 @@ public class BookRepository {
                 createdAt == null ? null : createdAt.toLocalDateTime(),
                 updatedAt == null ? null : updatedAt.toLocalDateTime());
         book.setAvailableCopies(resultSet.getInt("available_copies"));
-        try {
-            book.setAuthorNames(resultSet.getString("author_names"));
-            book.setCategoryName(resultSet.getString("category_name"));
-            book.setSecondaryCategoryName(resultSet.getString("secondary_category_name"));
-            book.setPublisherName(resultSet.getString("publisher_name"));
-        } catch (SQLException exception) {
-            // Queries for a single book may use the older column set.
-        }
+        book.setTotalCopies(resultSet.getInt("total_copies"));
+        book.setBorrowedCopies(resultSet.getInt("borrowed_copies"));
+        book.setBorrowerCount(resultSet.getInt("borrower_count"));
+        book.setAuthorNames(resultSet.getString("author_names"));
+        book.setCategoryName(resultSet.getString("category_name"));
+        book.setSecondaryCategoryName(resultSet.getString("secondary_category_name"));
+        book.setPublisherName(resultSet.getString("publisher_name"));
         return book;
+    }
+
+    private static String bookSelect() {
+        return "SELECT b.book_id, b.title, b.category_id, b.secondary_category_id, "
+                + "b.publisher_id, b.publication_year, b.min_reader_age, b.status, b.description, "
+                + "b.created_at, b.updated_at, b.available_copies, "
+                + "(SELECT GROUP_CONCAT(DISTINCT a.author_name ORDER BY a.author_name SEPARATOR ', ') "
+                + "FROM book_author ba JOIN author a ON a.author_id = ba.author_id "
+                + "WHERE ba.book_id = b.book_id) AS author_names, "
+                + "(SELECT c.category_name FROM category c WHERE c.category_id = b.category_id) AS category_name, "
+                + "(SELECT sc.category_name FROM category sc WHERE sc.category_id = b.secondary_category_id) AS secondary_category_name, "
+                + "(SELECT p.publisher_name FROM publisher p WHERE p.publisher_id = b.publisher_id) AS publisher_name, "
+                + "(SELECT COUNT(*) FROM book_copy bc WHERE bc.book_id = b.book_id "
+                + "AND bc.copy_status <> 'retired') AS total_copies, "
+                + "(SELECT COUNT(DISTINCT bc.copy_id) FROM book_copy bc "
+                + "JOIN borrow_detail d ON d.copy_id = bc.copy_id "
+                + "JOIN borrow_slip s ON s.slip_id = d.slip_id "
+                + "WHERE bc.book_id = b.book_id AND s.slip_status = 'borrowed' "
+                + "AND d.returned_at IS NULL) AS borrowed_copies, "
+                + "(SELECT COUNT(DISTINCT s.reader_id) FROM borrow_detail d "
+                + "JOIN borrow_slip s ON s.slip_id = d.slip_id "
+                + "JOIN book_copy bc ON bc.copy_id = d.copy_id "
+                + "WHERE bc.book_id = b.book_id "
+                + "AND s.slip_status IN ('borrowed', 'returned')) AS borrower_count ";
     }
 
     private static void setGeneratedTimestamps(Connection connection, Book book)

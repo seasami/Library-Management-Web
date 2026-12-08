@@ -11,6 +11,9 @@ public class Book {
     private Integer publicationYear;
     private Integer minReaderAge;
     private int availableCopies;
+    private int totalCopies;
+    private int borrowedCopies;
+    private int borrowerCount;
     private String status;
     private String description;
     private String authorNames;
@@ -101,6 +104,30 @@ public class Book {
 
     public void setAvailableCopies(int availableCopies) {
         this.availableCopies = availableCopies;
+    }
+
+    public int getTotalCopies() {
+        return totalCopies;
+    }
+
+    public void setTotalCopies(int totalCopies) {
+        this.totalCopies = totalCopies;
+    }
+
+    public int getBorrowedCopies() {
+        return borrowedCopies;
+    }
+
+    public void setBorrowedCopies(int borrowedCopies) {
+        this.borrowedCopies = borrowedCopies;
+    }
+
+    public int getBorrowerCount() {
+        return borrowerCount;
+    }
+
+    public void setBorrowerCount(int borrowerCount) {
+        this.borrowerCount = borrowerCount;
     }
 
     public String getStatus() {

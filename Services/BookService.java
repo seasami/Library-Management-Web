@@ -1,12 +1,15 @@
 package Services;
 
 import Repositories.BookRepository;
+import Utilities.DateUtil;
 import Utilities.ValidationUtil;
 
 import java.sql.SQLException;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 import Models.Book;
 
@@ -37,6 +40,26 @@ public class BookService {
         } catch (SQLException exception) {
             throw new IllegalStateException("Không thể tải danh sách tựa sách", exception);
         }
+    }
+
+    public List<Book> findBorrowableBooks(LocalDate readerDob) {
+        int readerAge = readerDob == null
+                ? -1
+                : DateUtil.calculateAge(readerDob, DateUtil.today());
+        return findAll().stream()
+                .filter(book -> ACTIVE.equals(book.getStatus()))
+                .filter(book -> book.getAvailableCopies() > 0)
+                .filter(book -> book.getMinReaderAge() == null
+                        || book.getMinReaderAge() == 0
+                        || (readerAge >= 0 && readerAge >= book.getMinReaderAge()))
+                .collect(Collectors.toList());
+    }
+
+    public List<Book> findByStatus(String status) {
+        ValidationUtil.oneOf(status, "status", ACTIVE, INACTIVE);
+        return findAll().stream()
+                .filter(book -> status.equals(book.getStatus()))
+                .collect(Collectors.toList());
     }
 
     public Optional<Book> findById(String bookId) {
@@ -80,14 +103,37 @@ public class BookService {
 
     public void createTitle(Book book) {
         Objects.requireNonNull(book, "book không được null");
+        if (book.getBookId() == null || book.getBookId().isBlank()) {
+            try {
+                book.setBookId(String.format(
+                        java.util.Locale.ROOT, "B%03d", repository.getNextBookIdSequence()));
+            } catch (SQLException exception) {
+                throw new IllegalStateException("Không thể tạo mã tựa sách tự động", exception);
+            }
+        }
         validateBook(book);
         if (book.getStatus() == null) {
             book.setStatus(ACTIVE);
         }
         validateBookStatus(book.getStatus());
         try {
+            if (repository.exists(book.getBookId())) {
+                throw new IllegalArgumentException(
+                        "Mã tựa sách đã tồn tại: " + book.getBookId());
+            }
             repository.insert(book);
-            System.out.println("Sách đã được tạo thành công với ID: " + book.getBookId());
+            try {
+                bookCopyService.addCopyForBook(book.getBookId());
+                book.setAvailableCopies(1);
+                book.setTotalCopies(1);
+            } catch (RuntimeException exception) {
+                try {
+                    repository.deleteById(book.getBookId());
+                } catch (SQLException rollbackException) {
+                    exception.addSuppressed(rollbackException);
+                }
+                throw exception;
+            }
         } catch (SQLException exception) {
             throw new IllegalStateException(
                     "Không thể tạo tựa sách với ID: " + book.getBookId(), exception);
@@ -98,18 +144,49 @@ public class BookService {
         Objects.requireNonNull(book, "book không được null");
         validateBook(book);
         validateBookStatus(book.getStatus());
+        ValidationUtil.integerRange(book.getTotalCopies(), 0, 999, "totalCopies");
 
         try {
-            if (!repository.exists(book.getBookId())) {
-                throw new IllegalArgumentException("Không tìm thấy sách với ID: " + book.getBookId());
+            Book currentBook = repository.findById(book.getBookId())
+                    .orElseThrow(() -> new IllegalArgumentException(
+                            "Không tìm thấy sách với ID: " + book.getBookId()));
+            ensureChangesAllowed(currentBook, book);
+            if (book.getTotalCopies() < currentBook.getBorrowedCopies()) {
+                throw new IllegalArgumentException(
+                        "Tổng số bản sao không được ít hơn số bản sao đang được mượn: "
+                                + currentBook.getBorrowedCopies());
+            }
+            boolean copyCountChanged =
+                    book.getTotalCopies() != currentBook.getTotalCopies();
+            if (copyCountChanged) {
+                bookCopyService.validateTotalCopies(
+                        book.getBookId(), book.getTotalCopies());
             }
             int affected = repository.update(book);
-            if (affected == 0) {
-                throw new IllegalStateException("Không có dữ liệu sách nào được cập nhật");
+            if (affected == 0 && !repository.exists(book.getBookId())) {
+                throw new IllegalStateException("Tựa sách không còn tồn tại để cập nhật");
+            }
+            if (copyCountChanged) {
+                bookCopyService.setTotalCopies(book.getBookId(), book.getTotalCopies());
             }
         } catch (SQLException exception) {
             throw new IllegalStateException(
                     "Không thể cập nhật tựa sách với ID: " + book.getBookId(), exception);
+        }
+    }
+
+    private static void ensureChangesAllowed(Book currentBook, Book updatedBook) {
+        if (currentBook.getBorrowedCopies() == 0) {
+            return;
+        }
+        if (!Objects.equals(currentBook.getTitle(), updatedBook.getTitle())
+                || !Objects.equals(
+                        currentBook.getPublicationYear(), updatedBook.getPublicationYear())
+                || !Objects.equals(currentBook.getMinReaderAge(), updatedBook.getMinReaderAge())
+                || !Objects.equals(currentBook.getStatus(), updatedBook.getStatus())) {
+            throw new IllegalArgumentException(
+                    "Khi tựa sách đang có bản sao được mượn, chỉ được sửa mô tả, thể loại, "
+                            + "nhà xuất bản và số lượng bản sao");
         }
     }
 

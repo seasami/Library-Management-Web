@@ -6,51 +6,20 @@ import Utilities.ValidationUtil;
 import java.util.Objects;
 import java.util.Scanner;
 
-public class BookCrudView {
+public class BookCreateView {
     private final Scanner input;
 
-    public BookCrudView() {
+    public BookCreateView() {
         this(new Scanner(System.in));
     }
 
-    public BookCrudView(Scanner input) {
+    public BookCreateView(Scanner input) {
         this.input = Objects.requireNonNull(input, "Input không được null");
-    }
-
-    public String readListAction() {
-        while (true) {
-            System.out.println("\n1. Thêm tựa sách");
-            System.out.println("2. Xóa tựa sách theo mã");
-            System.out.println("0. Quay lại");
-            System.out.print("Chọn chức năng: ");
-            String action = input.nextLine().trim();
-            if ("0".equals(action) || "1".equals(action) || "2".equals(action)) {
-                return action;
-            }
-            System.out.println("Lựa chọn không hợp lệ. Vui lòng chọn lại.");
-        }
-    }
-
-    public boolean confirmEdit() {
-        while (true) {
-            System.out.println("\n1. Sửa tựa sách này");
-            System.out.println("0. Quay lại");
-            System.out.print("Chọn chức năng: ");
-            String action = input.nextLine().trim();
-            if ("1".equals(action)) {
-                return true;
-            }
-            if ("0".equals(action)) {
-                return false;
-            }
-            System.out.println("Lựa chọn không hợp lệ. Vui lòng chọn lại.");
-        }
     }
 
     public Book readNewBook() {
         System.out.println("\n=== THÊM TỰA SÁCH ===");
         Book book = new Book();
-        book.setBookId(readRequiredText("Mã tựa sách: ", "bookId", 20));
         book.setTitle(readRequiredText("Tiêu đề: ", "title", 255));
         book.setCategoryId(readOptionalText(
                 "Mã thể loại chính (có thể để trống): ", "categoryId", 10));
@@ -68,33 +37,6 @@ public class BookCrudView {
         book.setDescription(readOptionalText(
                 "Mô tả (có thể để trống): ", "description", Integer.MAX_VALUE));
         return book;
-    }
-
-    public String readBookIdForDelete() {
-        return readRequiredText("Nhập mã tựa sách cần xóa: ", "bookId", 20);
-    }
-
-    public Book readUpdatedBook(Book currentBook) {
-        Objects.requireNonNull(currentBook, "Tựa sách không được null");
-        System.out.println("\n=== SỬA TỰA SÁCH ===");
-        return new Book(
-                currentBook.getBookId(),
-                readUpdatedText("Tiêu đề", currentBook.getTitle(), false, "title", 255),
-                readUpdatedText(
-                        "Mã thể loại chính", currentBook.getCategoryId(), true, "categoryId", 10),
-                readUpdatedText("Mã thể loại phụ", currentBook.getSecondaryCategoryId(),
-                        true, "secondaryCategoryId", 10),
-                readUpdatedText(
-                        "Mã nhà xuất bản", currentBook.getPublisherId(), true, "publisherId", 50),
-                readInteger("Năm xuất bản", currentBook.getPublicationYear(), true,
-                        "publicationYear", 0, 3000),
-                readInteger("Giới hạn độ tuổi", currentBook.getMinReaderAge(), true,
-                        "minReaderAge", 0, 100),
-                readStatus("Trạng thái active/inactive", currentBook.getStatus()),
-                readUpdatedText("Mô tả", currentBook.getDescription(), true,
-                        "description", Integer.MAX_VALUE),
-                currentBook.getCreatedAt(),
-                currentBook.getUpdatedAt());
     }
 
     public void displaySuccess(String message) {
@@ -126,35 +68,6 @@ public class BookCrudView {
             try {
                 ValidationUtil.optionalText(normalizedValue, field, maxLength);
                 return normalizedValue;
-            } catch (IllegalArgumentException exception) {
-                System.out.println(exception.getMessage());
-            }
-        }
-    }
-
-    private String readUpdatedText(
-            String label, String currentValue, boolean clearable, String field, int maxLength) {
-        String current = currentValue == null ? "" : currentValue;
-        while (true) {
-            System.out.printf(
-                    "%s [%s] (Enter giữ nguyên%s): ",
-                    label,
-                    current,
-                    clearable ? ", - để xóa" : "");
-            String value = input.nextLine().trim();
-            if (value.isEmpty()) {
-                return currentValue;
-            }
-            if (clearable && "-".equals(value)) {
-                return null;
-            }
-            try {
-                if (clearable) {
-                    ValidationUtil.optionalText(value, field, maxLength);
-                } else {
-                    ValidationUtil.requireText(value, field, maxLength);
-                }
-                return value;
             } catch (IllegalArgumentException exception) {
                 System.out.println(exception.getMessage());
             }
