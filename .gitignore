@@ -3,5 +3,6 @@
 /.vscode/
 /.env/
 /Tests
+/.github/
 *.log
 .DS_Store
