@@ -47,7 +47,11 @@ public class ProfileEditView {
         if (reader.getDob() == null) {
             reader.setDob(readDateOfBirth());
         }
-        reader.setCitizenId(readCitizenId(reader.getCitizenId()));
+        if (!ValidationUtil.hasText(reader.getCitizenId())) {
+            reader.setCitizenId(readCitizenId());
+        } else {
+            System.out.println("Căn cước công dân đã cập nhật và không thể thay đổi.");
+        }
     }
 
     private void readLibrarianProfile(Librarian librarian) {
@@ -68,9 +72,13 @@ public class ProfileEditView {
 
     private String readEmail(String currentValue) {
         while (true) {
-            String value = readValue("Email", currentValue, false, 255);
+            String value = readValue("Email", currentValue, 255);
             if (value == null) {
-                return currentValue;
+                if (ValidationUtil.hasText(currentValue)) {
+                    return currentValue;
+                }
+                System.out.println("Email không được để trống.");
+                continue;
             }
             try {
                 ValidationUtil.validateEmail(value);
@@ -83,12 +91,13 @@ public class ProfileEditView {
 
     private String readPhone(String currentValue) {
         while (true) {
-            String value = readValue("Số điện thoại", currentValue, true, 10);
+            String value = readValue("Số điện thoại", currentValue, 10);
             if (value == null) {
-                return currentValue;
-            }
-            if (value.isEmpty()) {
-                return null;
+                if (ValidationUtil.hasText(currentValue)) {
+                    return currentValue;
+                }
+                System.out.println("Số điện thoại không được để trống.");
+                continue;
             }
             try {
                 ValidationUtil.validatePhoneNumber(value);
@@ -99,14 +108,12 @@ public class ProfileEditView {
         }
     }
 
-    private String readCitizenId(String currentValue) {
+    private String readCitizenId() {
         while (true) {
-            String value = readValue("Căn cước công dân", currentValue, true, 20);
+            String value = readValue("Căn cước công dân", null, 20);
             if (value == null) {
-                return currentValue;
-            }
-            if (value.isEmpty()) {
-                return null;
+                System.out.println("Căn cước công dân không được để trống.");
+                continue;
             }
             try {
                 ValidationUtil.validateCitizenId(value);
@@ -120,9 +127,13 @@ public class ProfileEditView {
     private String readRequiredText(
             String label, String currentValue, String field, int maxLength) {
         while (true) {
-            String value = readValue(label, currentValue, false, maxLength);
+            String value = readValue(label, currentValue, maxLength);
             if (value == null) {
-                return currentValue;
+                if (ValidationUtil.hasText(currentValue)) {
+                    return currentValue;
+                }
+                System.out.println(label + " không được để trống.");
+                continue;
             }
             try {
                 ValidationUtil.requireText(value, field, maxLength);
@@ -136,12 +147,13 @@ public class ProfileEditView {
     private String readOptionalText(
             String label, String currentValue, String field, int maxLength) {
         while (true) {
-            String value = readValue(label, currentValue, true, maxLength);
+            String value = readValue(label, currentValue, maxLength);
             if (value == null) {
-                return currentValue;
-            }
-            if (value.isEmpty()) {
-                return null;
+                if (ValidationUtil.hasText(currentValue)) {
+                    return currentValue;
+                }
+                System.out.println(label + " không được để trống.");
+                continue;
             }
             try {
                 ValidationUtil.optionalText(value, field, maxLength);
@@ -152,19 +164,17 @@ public class ProfileEditView {
         }
     }
 
-    private String readValue(String label, String currentValue, boolean clearable, int maxLength) {
+    private String readValue(String label, String currentValue, int maxLength) {
         while (true) {
             System.out.printf(
-                    "%s [%s] (Enter giữ nguyên%s): ",
+                    "%s [%s] (%s): ",
                     label,
                     currentValue == null ? "" : currentValue,
-                    clearable ? ", - để xóa" : "");
+                    ValidationUtil.hasText(currentValue)
+                            ? "Enter giữ nguyên" : "bắt buộc nhập");
             String value = input.nextLine().trim();
             if (value.isEmpty()) {
                 return null;
-            }
-            if (clearable && "-".equals(value)) {
-                return "";
             }
             if (value.length() > maxLength) {
                 System.out.println(label + " không được vượt quá " + maxLength + " ký tự");
@@ -176,10 +186,11 @@ public class ProfileEditView {
 
     private LocalDate readDateOfBirth() {
         while (true) {
-            System.out.print("Ngày sinh (dd/MM/yyyy, Enter để bỏ qua): ");
+            System.out.print("Ngày sinh (dd/MM/yyyy): ");
             String value = input.nextLine().trim();
             if (value.isEmpty()) {
-                return null;
+                System.out.println("Ngày sinh không được để trống.");
+                continue;
             }
             try {
                 LocalDate date = LocalDate.parse(value, DATE_FORMAT);
@@ -197,14 +208,19 @@ public class ProfileEditView {
     private LocalDate readOptionalDate(String label, LocalDate currentValue) {
         while (true) {
             System.out.printf(
-                    "%s [%s] (Enter giữ nguyên, - để xóa): ",
+                    "%s [%s] (Enter giữ nguyên): ",
                     label, DateUtil.format(currentValue));
             String value = input.nextLine().trim();
             if (value.isEmpty()) {
-                return currentValue;
+                if (currentValue != null) {
+                    return currentValue;
+                }
+                System.out.println(label + " không được để trống.");
+                continue;
             }
             if ("-".equals(value)) {
-                return null;
+                System.out.println("Ngày không được để trống.");
+                continue;
             }
             try {
                 return LocalDate.parse(value, DATE_FORMAT);

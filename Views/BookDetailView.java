@@ -64,7 +64,11 @@ public class BookDetailView {
         printField("Trạng thái", ValidationUtil.displayString(book.getStatus()));
         printField("Số bản sao có sẵn", ValidationUtil.displayInt(book.getAvailableCopies()));
         printField("Tổng số bản sao", ValidationUtil.displayInt(book.getTotalCopies()));
-        printField("Số người mượn", ValidationUtil.displayInt(book.getBorrowerCount()));
+        if (!authService.getCurrentRoleName()
+                .filter("Reader"::equalsIgnoreCase)
+                .isPresent()) {
+            printField("Số người mượn", ValidationUtil.displayInt(book.getBorrowerCount()));
+        }
         printField("Mô tả", ValidationUtil.displayString(book.getDescription()));
     }
 

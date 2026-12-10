@@ -120,11 +120,25 @@ public class ReaderService {
                 throw new IllegalArgumentException(
                         "Không thể thay đổi ngày sinh sau khi đã cập nhật");
             }
+            if (currentReader.getCitizenId() != null
+                    && !currentReader.getCitizenId().isBlank()
+                    && !Objects.equals(currentReader.getCitizenId(), reader.getCitizenId())) {
+                throw new IllegalArgumentException(
+                        "Không thể thay đổi căn cước công dân sau khi đã cập nhật");
+            }
             if (userRepository.existsByUsername(reader.getUsername(), reader.getUserId())) {
                 throw new IllegalArgumentException("Username đã được sử dụng");
             }
             if (userRepository.existsByEmail(reader.getEmail(), reader.getUserId())) {
                 throw new IllegalArgumentException("Email đã được sử dụng");
+            }
+            if (reader.getPhone() != null
+                    && userRepository.existsByPhone(reader.getPhone(), reader.getUserId())) {
+                throw new IllegalArgumentException("Số điện thoại đã được sử dụng");
+            }
+            if (reader.getCitizenId() != null
+                    && repository.existsByCitizenId(reader.getCitizenId(), reader.getUserId())) {
+                throw new IllegalArgumentException("Căn cước công dân đã được sử dụng");
             }
             int affected = repository.update(reader);
             if (affected == 0) {

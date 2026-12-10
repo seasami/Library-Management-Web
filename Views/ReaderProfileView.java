@@ -34,6 +34,9 @@ public class ReaderProfileView {
 
         System.out.println("Ngày sinh: " + ValidationUtil.displayDate(dob));
         System.out.println("Căn cước công dân: " + ValidationUtil.displayString(citizenId));
-        System.out.println("Gói đăng ký: " + ValidationUtil.displayString(subscriptionPlanName));
+        System.out.println("Gói đăng ký: "
+                + (subscriptionPlanName == null || subscriptionPlanName.isBlank()
+                        ? "Miễn phí"
+                        : subscriptionPlanName));
     }
 }

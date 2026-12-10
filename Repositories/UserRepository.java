@@ -142,6 +142,10 @@ public class UserRepository {
         return existsByColumn("email", email, excludedUserId);
     }
 
+    public boolean existsByPhone(String phone, String excludedUserId) throws SQLException {
+        return existsByColumn("phone", phone, excludedUserId);
+    }
+
     private boolean existsByColumn(String column, String value) throws SQLException {
         String sql = "SELECT 1 FROM `user` WHERE " + column + " = ? LIMIT 1";
         try (Connection connection = DatabaseConnection.getConnection();

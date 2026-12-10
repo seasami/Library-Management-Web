@@ -36,6 +36,9 @@ public class BookCreateView {
         book.setStatus(readStatus("Trạng thái active/inactive (mặc định active): ", null));
         book.setDescription(readOptionalText(
                 "Mô tả (có thể để trống): ", "description", Integer.MAX_VALUE));
+        book.setTotalCopies(readInteger(
+                "Số lượng bản sao (mặc định 1): ", 1, false,
+                "totalCopies", 1, 999));
         return book;
     }
 

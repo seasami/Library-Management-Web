@@ -282,6 +282,12 @@ public class AuthService {
         if (!roleValidate("Reader")) {
             throw new IllegalStateException("Chức năng này chỉ dành cho độc giả.");
         }
+        User user = getCurrentUser().orElseThrow(() -> new IllegalStateException(
+                "Cần đăng nhập để sử dụng chức năng này."));
+        if ("restricted".equals(user.getStatus())) {
+            throw new IllegalStateException(
+                    "Tài khoản bị hạn chế, chỉ có thể đăng xuất và trả sách tại thư viện.");
+        }
         return true;
     }
 

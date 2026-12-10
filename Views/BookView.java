@@ -13,6 +13,10 @@ public class BookView {
         "Nhà xuất bản", "Giới hạn tuổi", "Trạng thái", "Bản sao có sẵn",
         "Tổng bản sao", "Số người mượn"
     };
+    private static final String[] READER_TABLE_HEADERS = {
+        "Mã sách", "Tiêu đề", "Tác giả", "Thể loại", "Giới hạn tuổi", "Còn bản"
+    };
+    private static final int[] READER_TABLE_WIDTHS = {8, 28, 20, 20, 13, 9};
     private final AuthService authService;
     private final BookService bookService;
 
@@ -57,6 +61,42 @@ public class BookView {
             }
             displayBookTable(rows);
         }
+        displayMissingDobNote(readerHasNoDob);
+    }
+
+    public void displayReaderBooks(List<Book> books, boolean readerHasNoDob) {
+        if (books.isEmpty()) {
+            System.out.println("Không có tựa sách phù hợp.");
+        } else {
+            System.out.println("\n=== DANH SÁCH CÁC TỰA SÁCH CÓ THỂ MƯỢN ===");
+            String[][] rows = new String[books.size()][READER_TABLE_HEADERS.length];
+            for (int index = 0; index < books.size(); index++) {
+                Book book = books.get(index);
+                rows[index] = new String[] {
+                    ValidationUtil.displayString(book.getBookId()),
+                    ValidationUtil.displayString(book.getTitle()),
+                    ValidationUtil.displayString(book.getAuthorNames()),
+                    displayReaderCategories(book),
+                    book.getMinReaderAge() == null || book.getMinReaderAge() == 0
+                            ? "Mọi tuổi"
+                            : book.getMinReaderAge().toString(),
+                    ValidationUtil.displayInt(book.getAvailableCopies())
+                };
+            }
+            displayBookTable(READER_TABLE_HEADERS, rows, READER_TABLE_WIDTHS, true);
+        }
+        displayMissingDobNote(readerHasNoDob);
+    }
+
+    private static String displayReaderCategories(Book book) {
+        String category = ValidationUtil.displayCategory(book.getCategoryName());
+        String secondaryCategory = book.getSecondaryCategoryName();
+        return secondaryCategory == null || secondaryCategory.isBlank()
+                ? category
+                : category + " / " + secondaryCategory;
+    }
+
+    private static void displayMissingDobNote(boolean readerHasNoDob) {
         if (readerHasNoDob) {
             System.out.println(
                     "Cập nhật ngày sinh để có thể mượn được nhiều tựa sách hơn.");
@@ -72,21 +112,40 @@ public class BookView {
             }
         }
 
+        displayBookTable(BOOK_TABLE_HEADERS, rows, widths, false);
+    }
+
+    private static void displayBookTable(
+            String[] headers, String[][] rows, int[] widths, boolean truncateCells) {
         printTableBorder(widths);
-        printTableRow(BOOK_TABLE_HEADERS, widths);
+        printTableRow(headers, widths);
         printTableBorder(widths);
         for (String[] row : rows) {
-            printTableRow(row, widths);
+            printTableRow(row, widths, truncateCells);
         }
         printTableBorder(widths);
     }
 
     private static void printTableRow(String[] cells, int[] widths) {
+        printTableRow(cells, widths, false);
+    }
+
+    private static void printTableRow(String[] cells, int[] widths, boolean truncateCells) {
         System.out.print("|");
         for (int column = 0; column < widths.length; column++) {
-            System.out.printf(" %-"+ widths[column] + "s |", cells[column]);
+            String value = truncateCells ? truncate(cells[column], widths[column]) : cells[column];
+            System.out.printf(" %-"+ widths[column] + "s |", value);
         }
         System.out.println();
+    }
+
+    private static String truncate(String value, int maxWidth) {
+        int codePointCount = value.codePointCount(0, value.length());
+        if (codePointCount <= maxWidth) {
+            return value;
+        }
+        int endIndex = value.offsetByCodePoints(0, maxWidth - 3);
+        return value.substring(0, endIndex) + "...";
     }
 
     private static void printTableBorder(int[] widths) {

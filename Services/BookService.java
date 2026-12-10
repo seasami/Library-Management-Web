@@ -102,6 +102,10 @@ public class BookService {
     }
 
     public void createTitle(Book book) {
+        createTitle(book, 1);
+    }
+
+    public void createTitle(Book book, int totalCopies) {
         Objects.requireNonNull(book, "book không được null");
         if (book.getBookId() == null || book.getBookId().isBlank()) {
             try {
@@ -112,6 +116,7 @@ public class BookService {
             }
         }
         validateBook(book);
+        ValidationUtil.integerRange(totalCopies, 1, 999, "totalCopies");
         if (book.getStatus() == null) {
             book.setStatus(ACTIVE);
         }
@@ -121,11 +126,15 @@ public class BookService {
                 throw new IllegalArgumentException(
                         "Mã tựa sách đã tồn tại: " + book.getBookId());
             }
+            bookCopyService.validateTotalCopies(book.getBookId(), totalCopies);
             repository.insert(book);
             try {
                 bookCopyService.addCopyForBook(book.getBookId());
-                book.setAvailableCopies(1);
-                book.setTotalCopies(1);
+                if (totalCopies > 1) {
+                    bookCopyService.setTotalCopies(book.getBookId(), totalCopies);
+                }
+                book.setAvailableCopies(totalCopies);
+                book.setTotalCopies(totalCopies);
             } catch (RuntimeException exception) {
                 try {
                     repository.deleteById(book.getBookId());

@@ -156,6 +156,20 @@ public class ReaderRepository {
         }
     }
 
+    public boolean existsByCitizenId(String citizenId, String excludedUserId)
+            throws SQLException {
+        String sql = "SELECT 1 FROM reader WHERE citizen_id = ? "
+                + "AND user_id <> ? LIMIT 1";
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, citizenId);
+            statement.setString(2, excludedUserId);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                return resultSet.next();
+            }
+        }
+    }
+
     public boolean hasActiveSubscription(String readerId, LocalDateTime at)
             throws SQLException {
         return subscriptionRepository.hasActiveSubscription(readerId, at);

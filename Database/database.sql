@@ -35,6 +35,19 @@ CREATE TABLE IF NOT EXISTS `user` (
     FOREIGN KEY (`role_id`) REFERENCES `role` (`role_id`)
 ) ENGINE=InnoDB;
 
+CREATE TABLE IF NOT EXISTS `user_notification` (
+  `notification_id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `recipient_user_id` VARCHAR(30) NOT NULL,
+  `message` TEXT NOT NULL,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `read_at` DATETIME NULL DEFAULT NULL,
+  PRIMARY KEY (`notification_id`),
+  KEY `idx_user_notification_recipient_unread`
+    (`recipient_user_id`, `read_at`, `created_at`),
+  CONSTRAINT `fk_user_notification_recipient`
+    FOREIGN KEY (`recipient_user_id`) REFERENCES `user` (`user_id`) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
 CREATE TABLE IF NOT EXISTS `password_reset_token` (
   `reset_token_id` VARCHAR(30) NOT NULL,
   `user_id` VARCHAR(30) NOT NULL,
@@ -77,6 +90,15 @@ CREATE TABLE IF NOT EXISTS `reader` (
   UNIQUE KEY `uq_readers_citizen_id` (`citizen_id`),
   CONSTRAINT `fk_readers_user`
     FOREIGN KEY (`user_id`) REFERENCES `user` (`user_id`) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS `overdue_reader_restriction` (
+  `reader_id` VARCHAR(30) NOT NULL,
+  `previous_status` ENUM('active', 'restricted', 'locked') NOT NULL,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`reader_id`),
+  CONSTRAINT `fk_overdue_reader_restriction_reader`
+    FOREIGN KEY (`reader_id`) REFERENCES `reader` (`user_id`) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS `subscription_plan` (
@@ -206,7 +228,7 @@ CREATE TABLE IF NOT EXISTS `borrow_slip` (
   `review_by` VARCHAR(30) NULL DEFAULT NULL COMMENT 'Librarian who reviewed the request',
   `requested_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `borrowed_at` DATETIME NULL DEFAULT NULL COMMENT 'Scheduled borrow date selected by reader',
-  `slip_status` ENUM('pending', 'approved', 'borrowed', 'returned', 'reject')
+  `slip_status` ENUM('pending', 'approved', 'borrowed', 'returned', 'reject', 'overdue', 'never_returned')  
     NOT NULL DEFAULT 'pending',
   `note` VARCHAR(500) NULL DEFAULT NULL,
   PRIMARY KEY (`slip_id`),

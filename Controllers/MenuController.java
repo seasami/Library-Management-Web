@@ -1,9 +1,10 @@
 package Controllers;
 
+import Models.User;
 import Services.AuthService;
 import Services.BookService;
 import Services.BorrowingService;
-import Views.BorrowView;
+import Services.UserNotificationService;
 
 import java.util.Objects;
 import java.util.Scanner;
@@ -14,6 +15,8 @@ public class MenuController {
     private final AccountController accountController;
     private final BookController bookController;
     private final BorrowController borrowController;
+    private final BorrowingService borrowingService;
+    private final UserNotificationService notificationService;
 
     public MenuController() {
         this(new AuthService(), new Scanner(System.in));
@@ -25,15 +28,25 @@ public class MenuController {
         this.accountController = new AccountController(this.authService, this.input);
         this.bookController =
                 new BookController(this.authService, new BookService(), this.input);
+        this.borrowingService = new BorrowingService(this.authService);
+        this.notificationService = new UserNotificationService(this.authService);
         this.borrowController = new BorrowController(
                 this.authService,
-                new BorrowingService(this.authService),
-                new BorrowView(this.input));
+                this.borrowingService,
+                this.input);
     }
 
     public void run() {
+        try {
+            borrowingService.processOverdueBorrowSlips();
+        } catch (IllegalStateException exception) {
+            System.out.println("Không thể kiểm tra phiếu mượn quá hạn: " + exception.getMessage());
+        }
+
+        String notificationsDisplayedForUser = null;
         while (true) {
             if (!authService.isLoggedIn()) {
+                notificationsDisplayedForUser = null;
                 String action = readAction(
                         "\n=== HỆ THỐNG QUẢN LÝ THƯ VIỆN ===",
                         new String[] {"1. Đăng nhập", "2. Đăng ký", "0. Thoát"},
@@ -59,23 +72,59 @@ public class MenuController {
             String role = authService.getCurrentRoleName()
                     .orElseThrow(() -> new IllegalStateException(
                             "Không thể xác định vai trò tài khoản"));
+            User currentUser = authService.getCurrentUser()
+                    .orElseThrow(() -> new IllegalStateException(
+                            "Không tìm thấy tài khoản hiện tại"));
+            if (!currentUser.getUserId().equals(notificationsDisplayedForUser)) {
+                notificationsDisplayedForUser = currentUser.getUserId();
+                try {
+                    notificationService.displayUnreadNotifications();
+                } catch (IllegalStateException exception) {
+                    System.out.println("Không thể hiển thị thông báo: " + exception.getMessage());
+                }
+            }
+
+            String username = currentUser.getUsername();
+            String greeting = greeting(role, username);
+            boolean restrictedReader = "Reader".equalsIgnoreCase(role)
+                    && "restricted".equals(currentUser.getStatus());
+            if (restrictedReader) {
+                greeting += "\n" + restrictedReaderNotice();
+                String action = readAction(
+                        "\n=== MENU CHÍNH ===",
+                        greeting,
+                        new String[] {"1. Đăng xuất", "0. Thoát"},
+                        1);
+                if ("1".equals(action)) {
+                    accountController.logout();
+                } else {
+                    System.out.println("Đã thoát chương trình.");
+                    return;
+                }
+                continue;
+            }
+
             boolean canBorrow = "Reader".equalsIgnoreCase(role)
                     || "Librarian".equalsIgnoreCase(role);
             String[] options = canBorrow
                     ? new String[] {
-                        "1. Danh mục tựa sách",
-                        "2. Chức năng mượn/gia hạn",
+                        "1. Tra cứu tựa sách",
+                        "2. Mượn & Gia hạn",
                         "3. Hồ sơ cá nhân",
                         "4. Đăng xuất",
                         "0. Thoát"
                     }
                     : new String[] {
-                        "1. Danh mục tựa sách",
+                        "1. Tra cứu tựa sách",
                         "2. Hồ sơ cá nhân",
                         "3. Đăng xuất",
                         "0. Thoát"
                     };
-            String action = readAction("\n=== MENU CHÍNH ===", options, canBorrow ? 4 : 3);
+            String action = readAction(
+                    "\n=== MENU CHÍNH ===",
+                    greeting,
+                    options,
+                    canBorrow ? 4 : 3);
             if (canBorrow) {
                 switch (action) {
                     case "1":
@@ -117,6 +166,25 @@ public class MenuController {
         }
     }
 
+    private String restrictedReaderNotice() {
+        try {
+            String titles = String.join(
+                    ", ", borrowingService.getCurrentReaderNeverReturnedBookTitles());
+            if (titles.isBlank()) {
+                return "Tài khoản của bạn đã bị hạn chế một số tính năng. "
+                        + "Vui lòng liên hệ thủ thư để được hỗ trợ mở khóa.";
+            }
+            return "Tài khoản của bạn đã bị hạn chế một số tính năng. "
+                    + "Cần trả lại sách: " + titles
+                    + " để được mở khóa.";
+        } catch (IllegalStateException exception) {
+            System.out.println(
+                    "Không thể tải danh sách sách chưa trả: " + exception.getMessage());
+            return "Tài khoản của bạn đã bị hạn chế một số tính năng. "
+                    + "Vui lòng trả sách chưa trả và liên hệ thủ thư để được mở khóa.";
+        }
+    }
+
     private void openProfileMenu() {
         while (true) {
             String action = readAction(
@@ -143,8 +211,16 @@ public class MenuController {
     }
 
     private String readAction(String heading, String[] options, int maximumAction) {
+        return readAction(heading, null, options, maximumAction);
+    }
+
+    private String readAction(
+            String heading, String greeting, String[] options, int maximumAction) {
         while (true) {
             System.out.println(heading);
+            if (greeting != null) {
+                System.out.println(greeting);
+            }
             for (String option : options) {
                 System.out.println(option);
             }
@@ -155,6 +231,20 @@ public class MenuController {
             }
             System.out.println("Lựa chọn không hợp lệ. Vui lòng chọn lại.");
         }
+    }
+
+    private String greeting(String role, String username) {
+        String title;
+        if ("Reader".equalsIgnoreCase(role)) {
+            title = "độc giả";
+        } else if ("Librarian".equalsIgnoreCase(role)) {
+            title = "thủ thư";
+        } else if ("Manager".equalsIgnoreCase(role)) {
+            title = "quản lý";
+        } else {
+            title = "người dùng";
+        }
+        return "Xin chào " + title + " " + username + "!";
     }
 
     public static void main(String[] args) {

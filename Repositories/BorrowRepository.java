@@ -5,6 +5,7 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -40,6 +41,21 @@ public class BorrowRepository {
                 while (resultSet.next()) {
                     borrowSlips.add(readBorrowSlip(resultSet));
                 }
+            }
+        }
+        return borrowSlips;
+    }
+
+    public List<BorrowSlip> findReturnableBorrowSlips() throws SQLException {
+        String sql = borrowSlipSelect()
+                + "WHERE s.slip_status IN ('borrowed', 'overdue', 'never_returned') "
+                + "AND d.returned_at IS NULL ORDER BY d.due_at, s.slip_id";
+        List<BorrowSlip> borrowSlips = new ArrayList<>();
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql);
+             ResultSet resultSet = statement.executeQuery()) {
+            while (resultSet.next()) {
+                borrowSlips.add(readBorrowSlip(resultSet));
             }
         }
         return borrowSlips;
@@ -103,7 +119,8 @@ public class BorrowRepository {
 
     public int countActiveSlips(String readerId) throws SQLException {
         String sql = "SELECT COUNT(DISTINCT s.slip_id) FROM borrow_slip s "
-                + "WHERE s.reader_id = ? AND s.slip_status IN ('approved', 'borrowed')";
+                + "WHERE s.reader_id = ? "
+                + "AND s.slip_status IN ('approved', 'borrowed', 'overdue', 'never_returned')";
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setString(1, readerId);
@@ -123,7 +140,8 @@ public class BorrowRepository {
                 + "AND NOT EXISTS (SELECT 1 FROM borrow_detail d "
                 + "JOIN borrow_slip s ON s.slip_id = d.slip_id "
                 + "WHERE d.copy_id = available_copy.copy_id "
-                + "AND d.returned_at IS NULL AND s.slip_status = 'borrowed')) "
+                + "AND d.returned_at IS NULL "
+                + "AND s.slip_status IN ('borrowed', 'overdue', 'never_returned'))) "
                 + "AS available_copies, "
                 + "(SELECT available_copy.copy_id FROM book_copy available_copy "
                 + "WHERE available_copy.book_id = b.book_id "
@@ -131,7 +149,8 @@ public class BorrowRepository {
                 + "AND NOT EXISTS (SELECT 1 FROM borrow_detail d "
                 + "JOIN borrow_slip s ON s.slip_id = d.slip_id "
                 + "WHERE d.copy_id = available_copy.copy_id "
-                + "AND d.returned_at IS NULL AND s.slip_status = 'borrowed') "
+                + "AND d.returned_at IS NULL "
+                + "AND s.slip_status IN ('borrowed', 'overdue', 'never_returned')) "
                 + "ORDER BY available_copy.copy_id LIMIT 1) AS available_copy_id "
                 + "FROM book_copy bc JOIN book b ON b.book_id = bc.book_id "
                 + "WHERE bc.copy_id = ?";
@@ -159,7 +178,8 @@ public class BorrowRepository {
                 + "AND NOT EXISTS (SELECT 1 FROM borrow_detail d "
                 + "JOIN borrow_slip s ON s.slip_id = d.slip_id "
                 + "WHERE d.copy_id = available_copy.copy_id "
-                + "AND d.returned_at IS NULL AND s.slip_status = 'borrowed')) "
+                + "AND d.returned_at IS NULL "
+                + "AND s.slip_status IN ('borrowed', 'overdue', 'never_returned'))) "
                 + "AS available_copies, "
                 + "(SELECT available_copy.copy_id FROM book_copy available_copy "
                 + "WHERE available_copy.book_id = b.book_id "
@@ -167,7 +187,8 @@ public class BorrowRepository {
                 + "AND NOT EXISTS (SELECT 1 FROM borrow_detail d "
                 + "JOIN borrow_slip s ON s.slip_id = d.slip_id "
                 + "WHERE d.copy_id = available_copy.copy_id "
-                + "AND d.returned_at IS NULL AND s.slip_status = 'borrowed') "
+                + "AND d.returned_at IS NULL "
+                + "AND s.slip_status IN ('borrowed', 'overdue', 'never_returned')) "
                 + "ORDER BY available_copy.copy_id LIMIT 1) AS available_copy_id "
                 + "FROM book b WHERE b.book_id = ?";
         try (Connection connection = DatabaseConnection.getConnection();
@@ -223,7 +244,8 @@ public class BorrowRepository {
                 + "FROM borrow_detail d "
                 + "JOIN borrow_slip s ON s.slip_id = d.slip_id "
                 + "WHERE d.copy_id = ? AND (? IS NULL OR s.reader_id = ?) "
-                + "AND s.slip_status = 'borrowed' AND d.returned_at IS NULL "
+                + "AND s.slip_status IN ('borrowed', 'overdue', 'never_returned') "
+                + "AND d.returned_at IS NULL "
                 + "ORDER BY d.due_at LIMIT 1";
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
@@ -237,6 +259,26 @@ public class BorrowRepository {
                 return java.util.Optional.of(readBorrowDetail(resultSet));
             }
         }
+    }
+
+    public List<String> findNeverReturnedBookTitles(String readerId) throws SQLException {
+        String sql = "SELECT DISTINCT b.title FROM borrow_slip s "
+                + "JOIN borrow_detail d ON d.slip_id = s.slip_id "
+                + "JOIN book_copy bc ON bc.copy_id = d.copy_id "
+                + "JOIN book b ON b.book_id = bc.book_id "
+                + "WHERE s.reader_id = ? AND s.slip_status = 'never_returned' "
+                + "AND d.returned_at IS NULL ORDER BY b.title";
+        List<String> titles = new ArrayList<>();
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, readerId);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                while (resultSet.next()) {
+                    titles.add(resultSet.getString("title"));
+                }
+            }
+        }
+        return titles;
     }
 
     public List<BorrowDetail> findActiveBorrowsByReader(String readerId) throws SQLException {
@@ -786,15 +828,124 @@ public class BorrowRepository {
         }
     }
 
+    public int processOverdueBorrowSlips(LocalDate today) throws SQLException {
+        try (Connection connection = DatabaseConnection.getConnection()) {
+            connection.setAutoCommit(false);
+            try {
+                String markOverdueSql = "UPDATE borrow_slip s "
+                        + "JOIN borrow_detail d ON d.slip_id = s.slip_id "
+                        + "SET s.slip_status = 'overdue' "
+                        + "WHERE s.slip_status = 'borrowed' AND d.returned_at IS NULL "
+                        + "AND d.due_at IS NOT NULL AND DATE(d.due_at) < ?";
+                try (PreparedStatement statement = connection.prepareStatement(markOverdueSql)) {
+                    statement.setDate(1, java.sql.Date.valueOf(today));
+                    statement.executeUpdate();
+                }
+
+                String selectNeverReturnedSql = "SELECT s.slip_id, s.reader_id, u.username, "
+                        + "b.title, d.copy_id, DATEDIFF(?, DATE(d.due_at)) AS days_overdue "
+                        + "FROM borrow_slip s "
+                        + "JOIN borrow_detail d ON d.slip_id = s.slip_id "
+                        + "JOIN `user` u ON u.user_id = s.reader_id "
+                        + "JOIN book_copy bc ON bc.copy_id = d.copy_id "
+                        + "JOIN book b ON b.book_id = bc.book_id "
+                        + "WHERE s.slip_status = 'overdue' AND d.returned_at IS NULL "
+                        + "AND d.due_at IS NOT NULL AND DATE(d.due_at) <= ? "
+                        + "FOR UPDATE";
+                List<NeverReturnedLoan> loans = new ArrayList<>();
+                try (PreparedStatement statement =
+                             connection.prepareStatement(selectNeverReturnedSql)) {
+                    statement.setDate(1, java.sql.Date.valueOf(today));
+                    statement.setDate(2, java.sql.Date.valueOf(today.minusDays(7)));
+                    try (ResultSet resultSet = statement.executeQuery()) {
+                        while (resultSet.next()) {
+                            loans.add(new NeverReturnedLoan(
+                                    resultSet.getString("slip_id"),
+                                    resultSet.getString("reader_id"),
+                                    resultSet.getString("username"),
+                                    resultSet.getString("title"),
+                                    resultSet.getString("copy_id"),
+                                    resultSet.getInt("days_overdue")));
+                        }
+                    }
+                }
+
+                int changed = 0;
+                for (NeverReturnedLoan loan : loans) {
+                    String updateSlipSql = "UPDATE borrow_slip SET slip_status = 'never_returned' "
+                            + "WHERE slip_id = ? AND slip_status = 'overdue'";
+                    try (PreparedStatement statement = connection.prepareStatement(updateSlipSql)) {
+                        statement.setString(1, loan.slipId);
+                        if (statement.executeUpdate() == 0) {
+                            continue;
+                        }
+                    }
+
+                    try (PreparedStatement statement = connection.prepareStatement(
+                            "UPDATE book_copy SET copy_status = 'retired' "
+                                    + "WHERE copy_id = ?")) {
+                        statement.setString(1, loan.copyId);
+                        statement.executeUpdate();
+                    }
+                    try (PreparedStatement statement = connection.prepareStatement(
+                            "INSERT IGNORE INTO overdue_reader_restriction "
+                                    + "(reader_id, previous_status) "
+                                    + "SELECT user_id, status FROM `user` WHERE user_id = ?")) {
+                        statement.setString(1, loan.readerId);
+                        statement.executeUpdate();
+                    }
+                    try (PreparedStatement statement = connection.prepareStatement(
+                            "UPDATE `user` SET status = 'restricted' "
+                                    + "WHERE user_id = ? AND status = 'active'")) {
+                        statement.setString(1, loan.readerId);
+                        statement.executeUpdate();
+                    }
+
+                    String readerMessage = String.format(
+                            "Phiếu %s của tựa sách \"%s\" đã quá hạn %d ngày và được ghi nhận "
+                                    + "là chưa trả. Tài khoản của bạn bị hạn chế; vui lòng trả "
+                                    + "sách và liên hệ thủ thư để mở khóa.",
+                            loan.slipId, loan.bookTitle, loan.daysOverdue);
+                    UserNotificationRepository.insertForUser(
+                            connection, loan.readerId, readerMessage);
+                    UserNotificationRepository.insertForActiveLibrarians(
+                            connection,
+                            String.format(
+                                    "Độc giả %s chưa trả tựa sách \"%s\" (phiếu %s) sau %d ngày "
+                                            + "quá hạn; hệ thống đã hạn chế tài khoản.",
+                                    loan.username, loan.bookTitle, loan.slipId, loan.daysOverdue));
+                    changed++;
+                }
+                String enforceRestrictionSql = "UPDATE `user` u "
+                        + "JOIN overdue_reader_restriction r ON r.reader_id = u.user_id "
+                        + "SET u.status = 'restricted' WHERE u.status = 'active' "
+                        + "AND EXISTS (SELECT 1 FROM borrow_slip s "
+                        + "WHERE s.reader_id = u.user_id AND s.slip_status = 'never_returned')";
+                try (PreparedStatement statement =
+                             connection.prepareStatement(enforceRestrictionSql)) {
+                    statement.executeUpdate();
+                }
+                connection.commit();
+                return changed;
+            } catch (SQLException | RuntimeException exception) {
+                rollback(connection, exception);
+                throw exception;
+            }
+        }
+    }
+
     public int returnCopy(
             String detailId,
             String slipId,
             String copyId,
+            String readerId,
+            String bookTitle,
             String confirmedById,
             String condition,
             String copyStatus,
             String note,
-            LocalDateTime returnedAt) throws SQLException {
+            LocalDateTime returnedAt,
+            long daysOverdue) throws SQLException {
         try (Connection connection = DatabaseConnection.getConnection()) {
             connection.setAutoCommit(false);
             try {
@@ -803,7 +954,8 @@ public class BorrowRepository {
                         + "return_condition = ?, return_confirmed_by = ?, note = ? "
                         + "WHERE detail_id = ? AND returned_at IS NULL AND due_at IS NOT NULL "
                         + "AND EXISTS (SELECT 1 FROM borrow_slip "
-                        + "WHERE slip_id = ? AND slip_status = 'borrowed')";
+                        + "WHERE slip_id = ? "
+                        + "AND slip_status IN ('borrowed', 'overdue', 'never_returned'))";
                 try (PreparedStatement statement = connection.prepareStatement(updateDetailSql)) {
                     statement.setTimestamp(1, Timestamp.valueOf(returnedAt));
                     statement.setString(2, condition);
@@ -820,27 +972,112 @@ public class BorrowRepository {
                 }
 
                 String updateSlipSql = "UPDATE borrow_slip SET slip_status = 'returned' "
-                        + "WHERE slip_id = ? AND NOT EXISTS ("
+                        + "WHERE slip_id = ? "
+                        + "AND slip_status IN ('borrowed', 'overdue', 'never_returned') "
+                        + "AND NOT EXISTS ("
                         + "SELECT 1 FROM borrow_detail WHERE slip_id = ? AND returned_at IS NULL)";
                 try (PreparedStatement statement = connection.prepareStatement(updateSlipSql)) {
                     statement.setString(1, slipId);
                     statement.setString(2, slipId);
-                    affected += statement.executeUpdate();
+                    if (statement.executeUpdate() == 0) {
+                        connection.rollback();
+                        return 0;
+                    }
+                    affected++;
                 }
 
-                int copyRows;
+                try (PreparedStatement statement = connection.prepareStatement(
+                        "SELECT copy_id FROM book_copy WHERE copy_id = ? FOR UPDATE")) {
+                    statement.setString(1, copyId);
+                    try (ResultSet resultSet = statement.executeQuery()) {
+                        if (!resultSet.next()) {
+                            throw new SQLException("Không tìm thấy bản sao: " + copyId);
+                        }
+                    }
+                }
                 try (PreparedStatement statement = connection.prepareStatement(
                         "UPDATE book_copy SET copy_status = ? "
-                                + "WHERE copy_id = ? AND copy_status = 'borrowed'")) {
+                                + "WHERE copy_id = ?")) {
                     statement.setString(1, copyStatus);
                     statement.setString(2, copyId);
-                    copyRows = statement.executeUpdate();
+                    statement.executeUpdate();
                 }
-                if (copyRows == 0) {
-                    connection.rollback();
-                    return 0;
+                affected++;
+
+                String previousReaderStatus;
+                try (PreparedStatement statement = connection.prepareStatement(
+                        "SELECT status FROM `user` WHERE user_id = ?")) {
+                    statement.setString(1, readerId);
+                    try (ResultSet resultSet = statement.executeQuery()) {
+                        if (!resultSet.next()) {
+                            throw new SQLException("Không tìm thấy độc giả: " + readerId);
+                        }
+                        previousReaderStatus = resultSet.getString("status");
+                    }
                 }
-                affected += copyRows;
+                String unlockReaderSql = "UPDATE `user` SET status = ("
+                        + "SELECT previous_status FROM overdue_reader_restriction "
+                        + "WHERE reader_id = ?) "
+                        + "WHERE user_id = ? AND status = 'restricted' "
+                        + "AND EXISTS (SELECT 1 FROM overdue_reader_restriction "
+                        + "WHERE reader_id = ?) "
+                        + "AND NOT EXISTS (SELECT 1 FROM borrow_slip "
+                        + "WHERE reader_id = ? AND slip_status = 'never_returned')";
+                try (PreparedStatement statement = connection.prepareStatement(unlockReaderSql)) {
+                    statement.setString(1, readerId);
+                    statement.setString(2, readerId);
+                    statement.setString(3, readerId);
+                    statement.setString(4, readerId);
+                    statement.executeUpdate();
+                }
+                try (PreparedStatement statement = connection.prepareStatement(
+                        "DELETE FROM overdue_reader_restriction WHERE reader_id = ? "
+                                + "AND NOT EXISTS (SELECT 1 FROM borrow_slip "
+                                + "WHERE reader_id = ? AND slip_status = 'never_returned')")) {
+                    statement.setString(1, readerId);
+                    statement.setString(2, readerId);
+                    statement.executeUpdate();
+                }
+                String readerStatus;
+                try (PreparedStatement statement = connection.prepareStatement(
+                        "SELECT status FROM `user` WHERE user_id = ?")) {
+                    statement.setString(1, readerId);
+                    try (ResultSet resultSet = statement.executeQuery()) {
+                        if (!resultSet.next()) {
+                            throw new SQLException("Không tìm thấy độc giả: " + readerId);
+                        }
+                        readerStatus = resultSet.getString("status");
+                    }
+                }
+
+                boolean hasNeverReturnedBooks;
+                try (PreparedStatement statement = connection.prepareStatement(
+                        "SELECT 1 FROM borrow_slip WHERE reader_id = ? "
+                                + "AND slip_status = 'never_returned' LIMIT 1")) {
+                    statement.setString(1, readerId);
+                    try (ResultSet resultSet = statement.executeQuery()) {
+                        hasNeverReturnedBooks = resultSet.next();
+                    }
+                }
+
+                String readerMessage = "Thủ thư đã xác nhận trả tựa sách \"" + bookTitle
+                        + "\" cho phiếu " + slipId + ".";
+                if ("restricted".equals(previousReaderStatus)
+                        && "active".equals(readerStatus)) {
+                    readerMessage += " Tài khoản của bạn đã được mở khóa.";
+                } else if ("restricted".equals(readerStatus) && hasNeverReturnedBooks) {
+                    readerMessage += " Tài khoản vẫn bị hạn chế do còn sách chưa trả.";
+                } else if ("restricted".equals(readerStatus)) {
+                    readerMessage += " Tài khoản vẫn bị hạn chế; vui lòng liên hệ quản lý.";
+                }
+                UserNotificationRepository.insertForUser(
+                        connection, readerId, readerMessage);
+                UserNotificationRepository.insertForActiveLibrarians(
+                        connection,
+                        String.format(
+                                "Đã xác nhận trả tựa sách \"%s\" cho độc giả %s (phiếu %s); "
+                                        + "quá hạn %d ngày.",
+                                bookTitle, readerId, slipId, daysOverdue));
                 connection.commit();
                 return affected;
             } catch (SQLException | RuntimeException exception) {
@@ -983,6 +1220,30 @@ public class BorrowRepository {
 
         public String getAvailableCopyId() {
             return availableCopyId;
+        }
+    }
+
+    private static final class NeverReturnedLoan {
+        private final String slipId;
+        private final String readerId;
+        private final String username;
+        private final String bookTitle;
+        private final String copyId;
+        private final int daysOverdue;
+
+        private NeverReturnedLoan(
+                String slipId,
+                String readerId,
+                String username,
+                String bookTitle,
+                String copyId,
+                int daysOverdue) {
+            this.slipId = slipId;
+            this.readerId = readerId;
+            this.username = username;
+            this.bookTitle = bookTitle;
+            this.copyId = copyId;
+            this.daysOverdue = daysOverdue;
         }
     }
 

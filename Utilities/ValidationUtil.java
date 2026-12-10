@@ -16,6 +16,10 @@ public final class ValidationUtil {
         }
     }
 
+    public static boolean hasText(String value) {
+        return value != null && !value.isBlank();
+    }
+
     public static void optionalText(String value, String field, int maxLength) {
         if (value != null) {
             requireText(value, field, maxLength);

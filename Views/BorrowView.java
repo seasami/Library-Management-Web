@@ -1,13 +1,13 @@
 package Views;
 
-import Models.BorrowDetail;
+import Models.Book;
 import Models.BorrowSlip;
-import Models.RenewalRequest;
 import Utilities.DateUtil;
 import Utilities.ValidationUtil;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Objects;
@@ -34,17 +34,29 @@ public class BorrowView {
         return input.nextLine().trim();
     }
 
-    public String readBookId() {
-        while (true) {
-            System.out.print("Nhập mã tựa sách cần mượn: ");
-            String bookId = input.nextLine().trim();
-            try {
-                ValidationUtil.requireText(bookId, "bookId", 20);
-                return bookId;
-            } catch (IllegalArgumentException exception) {
-                System.out.println(exception.getMessage());
-            }
+    public Book selectBorrowableBook(List<Book> books) {
+        if (books.isEmpty()) {
+            displayNoItems("Hiện không có tựa sách nào có thể mượn.");
+            return null;
         }
+
+        System.out.println("\n=== CÁC TỰA SÁCH CÓ THỂ MƯỢN ===");
+        String[][] rows = new String[books.size()][4];
+        for (int index = 0; index < books.size(); index++) {
+            Book book = books.get(index);
+            rows[index] = new String[] {
+                String.valueOf(index + 1),
+                ValidationUtil.displayString(book.getBookId()),
+                ValidationUtil.displayString(book.getTitle()),
+                String.valueOf(book.getAvailableCopies())
+            };
+        }
+        displayTable(
+                new String[] {"#", "Mã tựa sách", "Tên tựa sách", "Bản sao có sẵn"},
+                rows);
+        int selectedIndex =
+                readSelection(books.size(), "Chọn tựa sách muốn mượn (0 để quay lại): ");
+        return selectedIndex < 0 ? null : books.get(selectedIndex);
     }
 
     public boolean confirmBorrowRequest() {
@@ -70,47 +82,26 @@ public class BorrowView {
         }
 
         System.out.println("\n=== DANH SÁCH PHIẾU MƯỢN ===");
+        String[][] rows = new String[slips.size()][5];
+        for (int index = 0; index < slips.size(); index++) {
+            BorrowSlip slip = slips.get(index);
+            rows[index] = new String[] {
+                slip.getSlipId(),
+                ValidationUtil.displayString(slip.getBookTitle()),
+                formatDate(slip.getBorrowedAt()),
+                formatDate(returnDate(slip)),
+                displaySlipStatus(slip.getSlipStatus())
+            };
+        }
+        displayTable(
+                new String[] {"Mã phiếu", "Tựa sách", "Ngày mượn", "Ngày trả", "Trạng thái"},
+                rows);
         for (BorrowSlip slip : slips) {
-            System.out.printf(
-                    "Mã phiếu: %s | Tựa sách: %s | Ngày mượn: %s | Ngày trả: %s"
-                            + " | Trạng thái: %s%n",
-                    slip.getSlipId(),
-                    ValidationUtil.displayString(slip.getBookTitle()),
-                    DateUtil.format(slip.getBorrowedAt()),
-                    DateUtil.format(returnDate(slip)),
-                    displaySlipStatus(slip.getSlipStatus()));
             if (slip.getReviewBy() != null) {
                 System.out.println("Người xử lý: " + slip.getReviewBy());
             }
             if (slip.getNote() != null && !slip.getNote().isBlank()) {
                 System.out.println("Ghi chú: " + slip.getNote());
-            }
-        }
-    }
-
-    public void displayReaderRenewalRequests(List<RenewalRequest> requests) {
-        if (requests.isEmpty()) {
-            displayNoItems("Bạn chưa có yêu cầu gia hạn nào.");
-            return;
-        }
-
-        System.out.println("\n=== DANH SÁCH YÊU CẦU GIA HẠN ===");
-        for (RenewalRequest request : requests) {
-            System.out.printf(
-                    "Mã yêu cầu: %d | Phiếu: %s | Bản sao: %s | Gia hạn: %d ngày"
-                            + " | Trạng thái: %s | Ngày yêu cầu: %s%n",
-                    request.getRequestId(),
-                    request.getSlipId(),
-                    request.getCopyId(),
-                    request.getExtensionDays(),
-                    request.getRequestStatus(),
-                    DateUtil.format(request.getRequestedAt()));
-            if (request.getDecidedAt() != null) {
-                System.out.println("Ngày xử lý: " + DateUtil.format(request.getDecidedAt()));
-            }
-            if (request.getDecisionNote() != null
-                    && !request.getDecisionNote().isBlank()) {
-                System.out.println("Ghi chú xử lý: " + request.getDecisionNote());
             }
         }
     }
@@ -141,27 +132,6 @@ public class BorrowView {
         }
     }
 
-    public BorrowDetail selectActiveBorrow(List<BorrowDetail> activeBorrows) {
-        if (activeBorrows.isEmpty()) {
-            displayNoItems("Bạn hiện không có bản sao nào đủ điều kiện gửi yêu cầu gia hạn.");
-            return null;
-        }
-
-        System.out.println("\n=== CÁC BẢN SAO ĐANG MƯỢN ===");
-        for (int index = 0; index < activeBorrows.size(); index++) {
-            BorrowDetail detail = activeBorrows.get(index);
-            System.out.printf(
-                    "%d. Phiếu: %s | Bản sao: %s | Hạn trả: %s | Số lần gia hạn: %d%n",
-                    index + 1,
-                    detail.getSlipId(),
-                    detail.getCopyId(),
-                    DateUtil.format(detail.getDueAt()),
-                    detail.getRenewalCount());
-        }
-        int selectedIndex = readSelection(activeBorrows.size(), "Chọn bản sao cần gia hạn (0 để quay lại): ");
-        return selectedIndex < 0 ? null : activeBorrows.get(selectedIndex);
-    }
-
     public String selectBorrowSlipId(List<BorrowSlip> slips, String heading) {
         if (slips.isEmpty()) {
             displayNoItems("Không có phiếu mượn nào cần xử lý.");
@@ -169,41 +139,99 @@ public class BorrowView {
         }
 
         System.out.println("\n" + heading);
+        String[][] rows = new String[slips.size()][5];
         for (int index = 0; index < slips.size(); index++) {
             BorrowSlip slip = slips.get(index);
-            System.out.printf(
-                    "%d. Phiếu: %s | Độc giả: %s | Ngày bắt đầu: %s | Trạng thái: %s%n",
-                    index + 1,
-                    slip.getSlipId(),
-                    slip.getReaderId(),
-                    DateUtil.format(slip.getBorrowedAt()),
-                    displaySlipStatus(slip.getSlipStatus()));
+            rows[index] = new String[] {
+                String.valueOf(index + 1),
+                slip.getSlipId(),
+                slip.getReaderId(),
+                formatDate(slip.getBorrowedAt()),
+                displaySlipStatus(slip.getSlipStatus())
+            };
         }
+        displayTable(
+                new String[] {"#", "Mã phiếu", "Độc giả", "Ngày mượn", "Trạng thái"},
+                rows);
         int selectedIndex = readSelection(slips.size(), "Chọn phiếu cần xử lý (0 để quay lại): ");
         return selectedIndex < 0 ? null : slips.get(selectedIndex).getSlipId();
     }
 
-    public Long selectRenewalRequestId(List<RenewalRequest> requests) {
-        if (requests.isEmpty()) {
-            displayNoItems("Không có yêu cầu gia hạn nào đang chờ xử lý.");
+    public BorrowSlip selectReturnableSlip(List<BorrowSlip> slips) {
+        if (slips.isEmpty()) {
+            displayNoItems("Không có phiếu mượn nào cần xác nhận trả.");
             return null;
         }
 
-        System.out.println("\n=== YÊU CẦU GIA HẠN ĐANG CHỜ ===");
-        for (int index = 0; index < requests.size(); index++) {
-            RenewalRequest request = requests.get(index);
-            System.out.printf(
-                    "%d. Yêu cầu: %d | Phiếu: %s | Độc giả: %s | Bản sao: %s | Gia hạn: %d ngày%n",
-                    index + 1,
-                    request.getRequestId(),
-                    request.getSlipId(),
-                    request.getReaderId(),
-                    request.getCopyId(),
-                    request.getExtensionDays());
+        System.out.println("\n=== PHIẾU MƯỢN CHỜ XÁC NHẬN TRẢ ===");
+        String[][] rows = new String[slips.size()][7];
+        for (int index = 0; index < slips.size(); index++) {
+            BorrowSlip slip = slips.get(index);
+            long daysOverdue = daysOverdue(slip);
+            rows[index] = new String[] {
+                String.valueOf(index + 1),
+                slip.getSlipId(),
+                slip.getReaderId(),
+                ValidationUtil.displayString(slip.getBookTitle()),
+                formatDate(slip.getDueAt()),
+                displaySlipStatus(slip.getSlipStatus()),
+                daysOverdue == 0 ? "-" : String.valueOf(daysOverdue)
+            };
         }
-        int selectedIndex = readSelection(
-                requests.size(), "Chọn yêu cầu gia hạn (0 để quay lại): ");
-        return selectedIndex < 0 ? null : requests.get(selectedIndex).getRequestId();
+        displayTable(
+                new String[] {
+                    "#", "Mã phiếu", "Độc giả", "Tựa sách", "Hạn trả", "Trạng thái", "Quá hạn (ngày)"
+                },
+                rows);
+        int selectedIndex =
+                readSelection(slips.size(), "Chọn phiếu cần xác nhận trả (0 để quay lại): ");
+        return selectedIndex < 0 ? null : slips.get(selectedIndex);
+    }
+
+    public boolean confirmReturn(BorrowSlip slip) {
+        long daysOverdue = daysOverdue(slip);
+        if (daysOverdue > 0) {
+            System.out.printf(
+                    "Phiếu %s đã quá hạn %d ngày.%n", slip.getSlipId(), daysOverdue);
+            System.out.printf("1. Xác nhận trả sách quá hạn (%d ngày)%n", daysOverdue);
+        } else {
+            System.out.println("1. Xác nhận độc giả đã trả sách");
+        }
+        System.out.println("0. Quay lại");
+        while (true) {
+            System.out.print("Chọn chức năng: ");
+            String action = input.nextLine().trim();
+            if ("1".equals(action)) {
+                return true;
+            }
+            if ("0".equals(action)) {
+                return false;
+            }
+            System.out.println("Lựa chọn không hợp lệ. Vui lòng chọn lại.");
+        }
+    }
+
+    public String readReturnCondition() {
+        while (true) {
+            System.out.println("\nĐánh giá tình trạng sách sau khi trả:");
+            System.out.println("1. Tốt");
+            System.out.println("2. Hư hỏng");
+            System.out.println("3. Mất");
+            System.out.println("0. Hủy xác nhận");
+            System.out.print("Chọn tình trạng: ");
+            switch (input.nextLine().trim()) {
+                case "1":
+                    return "good";
+                case "2":
+                    return "damaged";
+                case "3":
+                    return "lost";
+                case "0":
+                    return null;
+                default:
+                    System.out.println("Lựa chọn không hợp lệ. Vui lòng chọn lại.");
+            }
+        }
     }
 
     public Decision readDecision(String action) {
@@ -227,20 +255,6 @@ public class BorrowView {
         }
     }
 
-    public int readExtensionDays() {
-        while (true) {
-            System.out.print("Số ngày muốn gia hạn: ");
-            String value = input.nextLine().trim();
-            try {
-                int extensionDays = ValidationUtil.parseInteger(value, "extensionDays");
-                ValidationUtil.integerRange(extensionDays, 1, Integer.MAX_VALUE, "extensionDays");
-                return extensionDays;
-            } catch (IllegalArgumentException exception) {
-                System.out.println(exception.getMessage());
-            }
-        }
-    }
-
     public String readDecisionNote() {
         while (true) {
             System.out.print("Lý do từ chối (bắt buộc): ");
@@ -258,10 +272,10 @@ public class BorrowView {
         System.out.println("\n=== CHI TIẾT PHIẾU MƯỢN ===");
         System.out.println("Mã phiếu: " + slip.getSlipId());
         System.out.println("Tên tựa sách: " + ValidationUtil.displayString(slip.getBookTitle()));
-        System.out.println("Ngày mượn: " + DateUtil.format(slip.getBorrowedAt()));
-        System.out.println("Ngày trả: " + DateUtil.format(returnDate(slip)));
+        System.out.println("Ngày mượn: " + formatDate(slip.getBorrowedAt()));
+        System.out.println("Ngày trả: " + formatDate(returnDate(slip)));
         if (slip.getReturnedAt() != null && slip.getDueAt() != null) {
-            System.out.println("Hạn trả: " + DateUtil.format(slip.getDueAt()));
+            System.out.println("Hạn trả: " + formatDate(slip.getDueAt()));
         }
         System.out.println("Trạng thái: " + displaySlipStatus(slip.getSlipStatus()));
         if (slip.getNote() != null && !slip.getNote().isBlank()) {
@@ -274,47 +288,34 @@ public class BorrowView {
             displayNoItems("Bạn chưa có phiếu mượn nào.");
             return null;
         }
+        String[][] rows = new String[slips.size()][4];
         for (int index = 0; index < slips.size(); index++) {
             BorrowSlip slip = slips.get(index);
-            System.out.printf(
-                    "%d. Phiếu: %s | Tựa sách: %s | Trạng thái: %s%n",
-                    index + 1,
-                    slip.getSlipId(),
-                    ValidationUtil.displayString(slip.getBookTitle()),
-                    displaySlipStatus(slip.getSlipStatus()));
+            rows[index] = new String[] {
+                String.valueOf(index + 1),
+                slip.getSlipId(),
+                ValidationUtil.displayString(slip.getBookTitle()),
+                displaySlipStatus(slip.getSlipStatus())
+            };
         }
+        System.out.println("\n=== CHỌN PHIẾU MƯỢN ===");
+        displayTable(
+                new String[] {"#", "Mã phiếu", "Tựa sách", "Trạng thái"},
+                rows);
         int selectedIndex =
                 readSelection(slips.size(), "Chọn phiếu cần xem chi tiết (0 để quay lại): ");
         return selectedIndex < 0 ? null : slips.get(selectedIndex);
     }
 
-    public void displayBorrowSuccess(BorrowDetail detail) {
-        displayBorrowSuccess(detail, null);
-    }
-
-    public void displayBorrowSuccess(BorrowDetail detail, LocalDate borrowDate) {
-        System.out.println("Đã gửi yêu cầu mượn, chờ thủ thư duyệt.");
-        System.out.println("Mã phiếu mượn: " + detail.getSlipId());
-        System.out.println("Mã bản sao: " + detail.getCopyId());
-        if (borrowDate != null) {
-            System.out.println("Ngày bắt đầu mượn: " + DateUtil.format(borrowDate));
-        }
-        if (detail.getDueAt() != null) {
-            System.out.println("Ngày đến hạn: " + DateUtil.format(detail.getDueAt()));
-        }
+    public void displayBorrowSuccess(String bookTitle, LocalDate borrowDate) {
+        System.out.printf(
+                "Yêu cầu mượn đã được tạo thành công cho tựa sách \"%s\" vào ngày %s; "
+                        + "đang chờ thủ thư duyệt.%n",
+                bookTitle, DateUtil.format(borrowDate));
     }
 
     public void displayBorrowFailure(String message) {
         System.out.println("Không thể gửi yêu cầu mượn: " + message);
-    }
-
-    public void displayRenewalResult(RenewalRequest request) {
-        System.out.println("Mã yêu cầu gia hạn: " + request.getRequestId());
-        if ("pending".equals(request.getRequestStatus())) {
-            System.out.println("Đã gửi yêu cầu gia hạn, chờ thủ thư xử lý.");
-        } else {
-            System.out.println("Yêu cầu gia hạn bị từ chối: " + request.getDecisionNote());
-        }
     }
 
     public void displayOperationSuccess(String message) {
@@ -339,6 +340,10 @@ public class BorrowView {
                 return "Đã lấy sách";
             case "returned":
                 return "Đã trả sách";
+            case "overdue":
+                return "Quá hạn";
+            case "never_returned":
+                return "Chưa trả sau 7 ngày";
             case "pending":
                 return "Đang chờ duyệt";
             default:
@@ -351,6 +356,40 @@ public class BorrowView {
             return null;
         }
         return slip.getReturnedAt() == null ? slip.getDueAt() : slip.getReturnedAt();
+    }
+
+    private static String formatDate(LocalDateTime dateTime) {
+        return dateTime == null ? "Chưa cập nhật" : DateUtil.format(dateTime.toLocalDate());
+    }
+
+    private static long daysOverdue(BorrowSlip slip) {
+        if (slip.getDueAt() == null) {
+            return 0;
+        }
+        return Math.max(
+                0,
+                ChronoUnit.DAYS.between(slip.getDueAt().toLocalDate(), DateUtil.today()));
+    }
+
+    private static void displayTable(String[] headers, String[][] rows) {
+        int[] widths = new int[headers.length];
+        for (int column = 0; column < headers.length; column++) {
+            widths[column] = headers[column].length();
+            for (String[] row : rows) {
+                widths[column] = Math.max(widths[column], row[column].length());
+            }
+        }
+        printTableRow(headers, widths);
+        for (String[] row : rows) {
+            printTableRow(row, widths);
+        }
+    }
+
+    private static void printTableRow(String[] values, int[] widths) {
+        for (int column = 0; column < values.length; column++) {
+            System.out.printf("| %-" + widths[column] + "s ", values[column]);
+        }
+        System.out.println("|");
     }
 
     private int readSelection(int itemCount, String prompt) {

@@ -9,8 +9,6 @@ import Views.BookDetailView;
 import Views.BookDeleteView;
 import Views.BookUpdateView;
 import Views.BookView;
-import Views.BorrowView;
-
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Scanner;
@@ -43,7 +41,7 @@ public class BookController {
         this.borrowController = new BorrowController(
                 this.authService,
                 new BorrowingService(this.authService),
-                new BorrowView(this.input));
+                this.input);
     }
 
     public void run() {
@@ -79,7 +77,7 @@ public class BookController {
                 Models.Reader reader = authService.getCurrentReader()
                         .orElseThrow(() -> new IllegalStateException(
                                 "Không tìm thấy hồ sơ độc giả hiện tại"));
-                bookView.displayBooks(
+                bookView.displayReaderBooks(
                         bookService.findBorrowableBooks(reader.getDob()),
                         reader.getDob() == null);
                 return;
@@ -101,8 +99,8 @@ public class BookController {
             System.out.println("1. In tất cả sách");
             System.out.println("2. In sách active");
             System.out.println("3. In sách inactive");
-            System.out.println("4. Thêm tựa sách");
-            System.out.println("5. Xem chi tiết tựa sách theo mã");
+            System.out.println("4. Xem chi tiết tựa sách theo mã");
+            System.out.println("5. Thêm tựa sách");
             System.out.println("6. Xóa tựa sách theo mã");
             System.out.println("0. Quay lại");
             System.out.print("Chọn chức năng: ");
@@ -118,10 +116,10 @@ public class BookController {
                     displayBookListByStatus("inactive");
                     break;
                 case "4":
-                    createBook();
+                    openBookDetailsById(readBookIdForDetails());
                     break;
                 case "5":
-                    openBookDetailsById(readBookIdForDetails());
+                    createBook();
                     break;
                 case "6":
                     deleteBook();
@@ -198,9 +196,10 @@ public class BookController {
         authService.requireLibrarian();
         Book book = bookCreateView.readNewBook();
         try {
-            bookService.createTitle(book);
+            bookService.createTitle(book, book.getTotalCopies());
             bookCreateView.displaySuccess(
-                    "Đã thêm tựa sách với mã: " + book.getBookId());
+                    "Đã thêm tựa sách với mã: " + book.getBookId()
+                            + " và " + book.getTotalCopies() + " bản sao.");
         } catch (IllegalArgumentException | IllegalStateException exception) {
             bookCreateView.displayFailure("Không thể thêm tựa sách", exception);
         }

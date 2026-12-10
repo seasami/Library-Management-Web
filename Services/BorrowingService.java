@@ -9,6 +9,7 @@ import Utilities.ValidationUtil;
 import java.sql.SQLException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Objects;
 import java.util.OptionalInt;
@@ -183,6 +184,37 @@ public class BorrowingService {
 
     public List<BorrowSlip> getApprovedBorrowRequests() {
         return findBorrowSlipsByStatus("approved");
+    }
+
+    public List<BorrowSlip> getReturnableBorrowSlips() {
+        authService.requireLibrarian();
+        try {
+            return borrowRepository.findReturnableBorrowSlips();
+        } catch (SQLException exception) {
+            throw new IllegalStateException("Không thể tải danh sách phiếu cần xác nhận trả", exception);
+        }
+    }
+
+    public List<String> getCurrentReaderNeverReturnedBookTitles() {
+        authService.roleValidate("Reader");
+        String readerId = authService.getCurrentUserId()
+                .orElseThrow(() -> new IllegalStateException(
+                        "Không tìm thấy ID độc giả từ người dùng hiện tại"));
+        try {
+            return borrowRepository.findNeverReturnedBookTitles(readerId);
+        } catch (SQLException exception) {
+            throw new IllegalStateException(
+                    "Không thể tải danh sách tựa sách chưa trả", exception);
+        }
+    }
+
+    public void processOverdueBorrowSlips() {
+        try {
+            borrowRepository.processOverdueBorrowSlips(DateUtil.today());
+        } catch (SQLException exception) {
+            throw new IllegalStateException(
+                    "Không thể cập nhật trạng thái phiếu mượn quá hạn", exception);
+        }
     }
 
     public List<BorrowSlip> getCurrentReaderBorrowRequests() {
@@ -365,7 +397,7 @@ public class BorrowingService {
         if (requestId < 1) {
             throw new IllegalArgumentException("requestId phải lớn hơn 0");
         }
-        ValidationUtil.optionalText(note, "note", 500);
+        ValidationUtil.requireText(note, "note", 500);
         try {
             RenewalRequest request = borrowRepository.findRenewalRequestById(requestId)
                     .orElseThrow(() -> new IllegalArgumentException(
@@ -385,41 +417,71 @@ public class BorrowingService {
 
     public void returnCopy(String copyId, String condition, String note) {
         authService.requireLibrarian();
-        String librarianId = authService.getCurrentUserId().orElseThrow(() -> new IllegalStateException(
+        String librarianId = authService.getCurrentUserId()
+                .orElseThrow(() -> new IllegalStateException(
                         "Không tìm thấy ID thủ thư từ người dùng hiện tại"));
-        
         ValidationUtil.requireText(copyId, "copyId", 5);
         ValidationUtil.oneOf(condition, "condition", "good", "damaged", "lost");
         ValidationUtil.optionalText(note, "note", 500);
-        returnCopy(copyId, librarianId, condition, note);
-    }
-
-    private void returnCopy(
-            String copyId, String confirmedById, String condition, String note) {
         try {
-            Models.BorrowDetail activeBorrow = borrowRepository.findActiveBorrow(copyId, null)
+            BorrowDetail activeBorrow = borrowRepository.findActiveBorrow(copyId, null)
                     .orElseThrow(() -> new IllegalStateException(
                             "Không tìm thấy bản sao đang được mượn hoặc sách đã được trả"));
+            returnBorrowSlip(
+                    activeBorrow.getSlipId(), librarianId, condition, note);
+        } catch (SQLException exception) {
+            throw new IllegalStateException("Không thể tìm phiếu mượn của bản sao: " + copyId, exception);
+        }
+    }
+
+    public void returnBorrowSlip(String slipId, String condition, String note) {
+        authService.requireLibrarian();
+        String librarianId = authService.getCurrentUserId()
+                .orElseThrow(() -> new IllegalStateException(
+                        "Không tìm thấy ID thủ thư từ người dùng hiện tại"));
+        ValidationUtil.requireText(slipId, "slipId", 30);
+        ValidationUtil.oneOf(condition, "condition", "good", "damaged", "lost");
+        ValidationUtil.optionalText(note, "note", 500);
+        returnBorrowSlip(slipId, librarianId, condition, note);
+    }
+
+    private void returnBorrowSlip(
+            String slipId, String confirmedById, String condition, String note) {
+        try {
+            BorrowSlip slip = findSlip(slipId);
+            if (!List.of("borrowed", "overdue", "never_returned").contains(slip.getSlipStatus())) {
+                throw new IllegalStateException("Phiếu mượn không ở trạng thái có thể xác nhận trả");
+            }
+            BorrowDetail activeBorrow = borrowRepository.findDetailBySlipId(slipId)
+                    .filter(detail -> detail.getReturnedAt() == null)
+                    .orElseThrow(() -> new IllegalStateException(
+                            "Không tìm thấy chi tiết sách chưa được trả"));
             if (activeBorrow.getDueAt() == null) {
                 throw new IllegalStateException("Phiếu mượn không có ngày đến hạn");
             }
             LocalDateTime returnedAt = DateUtil.now();
-            String returnNote = DateUtil.isAfter(
-                    returnedAt.toLocalDate(), activeBorrow.getDueAt().toLocalDate())
-                    ? "Trả trễ hạn" : "Trả đúng hạn";
+            long daysOverdue = Math.max(
+                    0, ChronoUnit.DAYS.between(
+                            activeBorrow.getDueAt().toLocalDate(), returnedAt.toLocalDate()));
+            String returnNote = daysOverdue > 0
+                    ? "Trả quá hạn " + daysOverdue + " ngày"
+                    : "Trả đúng hạn";
+            int maximumAdditionalNoteLength = Math.max(0, 500 - returnNote.length() - 2);
+            ValidationUtil.optionalText(note, "note", maximumAdditionalNoteLength);
             if (note != null && !note.trim().isEmpty()) {
                 returnNote += "; " + note.trim();
             }
             int affected = borrowRepository.returnCopy(
-                    activeBorrow.getDetailId(), activeBorrow.getSlipId(), copyId,
+                    activeBorrow.getDetailId(), slipId, activeBorrow.getCopyId(),
+                    slip.getReaderId(), slip.getBookTitle(),
                     confirmedById, condition, copyStatusForCondition(condition),
-                    returnNote, returnedAt);
+                    returnNote, returnedAt, daysOverdue);
             if (affected == 0) {
                 throw new IllegalStateException("Không có dữ liệu mượn/trả nào được cập nhật");
             }
         } catch (SQLException exception) {
             throw new IllegalStateException(
-                    "Không thể ghi nhận trả bản sao: " + copyId, exception);
+                    "Không thể ghi nhận trả phiếu mượn: " + slipId, exception);
         }
     }
 
